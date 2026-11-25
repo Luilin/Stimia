@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Project, MemberPermission, RoleType } from '../types';
 import { Users, UserPlus, Shield, Check, Trash2, X, CheckCircle2, ShieldCheck, KeyRound, Mail, Copy, AlertTriangle } from 'lucide-react';
+import { DialogOverlay } from './ui/DialogOverlay';
 
 interface Props {
   project: Project;
@@ -167,17 +168,6 @@ export const TeamManagementModal: React.FC<Props> = ({ project, currentUserEmail
   const [emailEnabled, setEmailEnabled] = useState(() => localStorage.getItem('stimia_emailjs_enabled') === 'true');
   const [sendingEmail, setSendingEmail] = useState(false);
   const [emailStatusMessage, setEmailStatusMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
 
   const saveEmailSettings = (serviceId: string, templateId: string, publicKey: string, enabled: boolean) => {
     localStorage.setItem('stimia_emailjs_service_id', serviceId);
@@ -405,7 +395,11 @@ export const TeamManagementModal: React.FC<Props> = ({ project, currentUserEmail
   };
 
   return (
-    <div className="fixed inset-0 bg-gray-900/80 backdrop-blur-xs flex items-center justify-center z-[150] p-4" role="dialog" aria-modal="true" aria-labelledby="team-title">
+    <DialogOverlay
+      onClose={onClose}
+      labelledBy="team-title"
+      className="fixed inset-0 bg-gray-900/80 backdrop-blur-xs flex items-center justify-center z-[150] p-4"
+    >
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden border border-gray-200 flex flex-col max-h-[90vh]">
         
         {/* Header */}
@@ -922,6 +916,6 @@ export const TeamManagementModal: React.FC<Props> = ({ project, currentUserEmail
         </div>
 
       </div>
-    </div>
+    </DialogOverlay>
   );
 };

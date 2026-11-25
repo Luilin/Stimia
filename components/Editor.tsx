@@ -1,20 +1,25 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Project, WBSNode, CostItem, COMMON_UOMS, ActiveDimensions, PriceBook, PriceBookItem, PriceBookCategory, EffectivePermissions, FULL_PERMISSIONS } from '../types';
+import { Project, WBSNode, CostItem, COMMON_UOMS, ActiveDimensions, Measurement, PriceBook, PriceBookItem, PriceBookCategory, EffectivePermissions, FULL_PERMISSIONS } from '../types';
 import { WBSTree } from './WBSTree';
-import { PriceBookPanel, DEFAULT_BOOKS } from './PriceBookPanel';
-import { PrintPreview } from './PrintPreview';
-import { SALManager } from './SALManager';
-import { TeamManagementModal } from './TeamManagementModal';
-import { OfferComparisonModal } from './OfferComparisonModal';
-import { PriceAnalysisModal } from './PriceAnalysisModal';
-import { PriceAnalysisListModal } from './PriceAnalysisListModal';
-import { ScheduleModal } from './ScheduleModal';
-import { DocumentsModal } from './DocumentsModal';
-import { ToolsModal } from './ToolsModal';
-import { AttachmentsModal } from './AttachmentsModal';
-import { QuadroEconomicoModal } from './QuadroEconomicoModal';
-import { SiteManagementModal } from './SiteManagementModal';
+import { DEFAULT_BOOKS } from './priceBooks/defaults';
 import { ToolbarMenu, ToolbarMenuSection } from './ToolbarMenu';
+
+// Pannelli e modali secondari restano fuori dal bundle dell'editor principale:
+// vengono scaricati al primo utilizzo e restano disponibili offline nella cache.
+const PriceBookPanel = React.lazy(() => import('./PriceBookPanel').then(module => ({ default: module.PriceBookPanel })));
+const SALManager = React.lazy(() => import('./SALManager').then(module => ({ default: module.SALManager })));
+const PrintPreview = React.lazy(() => import('./PrintPreview').then(module => ({ default: module.PrintPreview })));
+const TeamManagementModal = React.lazy(() => import('./TeamManagementModal').then(module => ({ default: module.TeamManagementModal })));
+const OfferComparisonModal = React.lazy(() => import('./OfferComparisonModal').then(module => ({ default: module.OfferComparisonModal })));
+const PriceAnalysisModal = React.lazy(() => import('./PriceAnalysisModal').then(module => ({ default: module.PriceAnalysisModal })));
+const PriceAnalysisListModal = React.lazy(() => import('./PriceAnalysisListModal').then(module => ({ default: module.PriceAnalysisListModal })));
+const ScheduleModal = React.lazy(() => import('./ScheduleModal').then(module => ({ default: module.ScheduleModal })));
+const DocumentsModal = React.lazy(() => import('./DocumentsModal').then(module => ({ default: module.DocumentsModal })));
+const ToolsModal = React.lazy(() => import('./ToolsModal').then(module => ({ default: module.ToolsModal })));
+const AttachmentsModal = React.lazy(() => import('./AttachmentsModal').then(module => ({ default: module.AttachmentsModal })));
+const QuadroEconomicoModal = React.lazy(() => import('./QuadroEconomicoModal').then(module => ({ default: module.QuadroEconomicoModal })));
+const SiteManagementModal = React.lazy(() => import('./SiteManagementModal').then(module => ({ default: module.SiteManagementModal })));
+import { DialogOverlay } from './ui/DialogOverlay';
 import { saveProjectVersion } from '../services/projectVersions';
 import { externalizePriceBooks, hydratePriceBooks } from '../services/priceBooksStorage';
 import { SYNC_CONFLICT_EVENT } from '../services/syncUtils';
@@ -23,6 +28,7 @@ import { fetchRemoteProject, forceSaveProject } from '../services/supabaseProjec
 import { getCurrentUser } from '../services/auth';
 import { Plus, Save, Users, FileSpreadsheet, ArrowLeft, Trash2, FolderOpen, Printer, Pencil, X, Search, AlertTriangle, AlertCircle, GripVertical, Undo, Redo, PanelLeftClose, PanelLeftOpen, ArrowDownAZ, List, CheckCircle2, Calculator, AlignEndVertical, Ruler, BookOpen, ChevronLeft, Hash, Eye, EyeOff, Shield, ShieldCheck, Building2, ChevronDown, ChevronUp, Scale, FlaskConical, BarChart3, FileText, Wrench, Paperclip, Landmark, Briefcase, MoveHorizontal, Menu as MenuIcon } from 'lucide-react';
 import { saveProject } from '../services/storage';
+import { itemQuantity, measurementQuantity } from '../services/costCalc';
 
 interface EditorProps {
   project: Project;
@@ -1168,24 +1174,12 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
       handleUpdateNode({ ...selectedNode, items: finalItems });
   };
 
-  const calculateMeasurementQty = (item: CostItem, m: any): number => {
-      const { length, area, height, weight } = item.activeDimensions;
-      const factor = m.factor || 1;
-      if (!length && !area && !height && !weight) return factor; 
-      let dimTotal = 1;
-      if (length) dimTotal *= m.length;
-      if (area) dimTotal *= m.area;
-      if (height) dimTotal *= m.height;
-      if (weight) dimTotal *= m.weight;
-      return factor * dimTotal;
-  };
+  const calculateMeasurementQty = (
+    item: CostItem,
+    measurement: Pick<Measurement, 'factor' | 'length' | 'area' | 'height' | 'weight'>,
+  ): number => measurementQuantity(item.activeDimensions, measurement);
 
-  const calculateQty = (item: CostItem): number => {
-      if (item.measurements && item.measurements.length > 0) {
-          return item.measurements.reduce((sum, m) => sum + calculateMeasurementQty(item, m), 0);
-      }
-      return calculateMeasurementQty(item, item);
-  };
+  const calculateQty = (item: CostItem): number => itemQuantity(item);
 
   const handleAddItem = () => {
     if (!selectedNode) {
@@ -3081,35 +3075,40 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
         </div>
 
         {editorMode === 'SAL' && (
-            <SALManager 
-              project={project} 
-              activeSalId={activeSalId} 
-              selectedSalIds={selectedSalIds}
-              onSetSelectedSals={setSelectedSalIds}
-              onUpdateProject={canEditSAL ? updateProject : () => { notify('Non hai i permessi per modificare i SAL.', 'warning'); }} 
-              onSetActiveSal={setActiveSalId} 
-            />
+            <React.Suspense fallback={<div className="p-4 text-xs text-slate-500">Caricamento SAL…</div>}>
+              <SALManager 
+                project={project} 
+                activeSalId={activeSalId} 
+                selectedSalIds={selectedSalIds}
+                onSetSelectedSals={setSelectedSalIds}
+                onUpdateProject={canEditSAL ? updateProject : () => { notify('Non hai i permessi per modificare i SAL.', 'warning'); }} 
+                onSetActiveSal={setActiveSalId} 
+              />
+            </React.Suspense>
         )}
         
         {showPriceBook && (
             <div className="absolute inset-y-0 right-0 z-40 flex max-w-[100vw] shadow-2xl">
-              <PriceBookPanel 
-                onClose={() => setShowPriceBook(false)}
-                onPriceBookItemUpdate={handlePriceBookItemUpdate}
-                onCategoryColorUpdate={handleCategoryColorUpdate}
-                onAddItems={(items) => handleAddItemsFromPriceBook(items)}
-                onAddCategory={(cat) => handleImportCategory(selectedNode ? selectedNode.id : project.rootWBS.id, cat)}
-                onImportCategories={(cats) => handleImportCategories(selectedNode ? selectedNode.id : project.rootWBS.id, cats)}
-                externalImportData={priceBookImportData}
-                onClearExternalImport={() => setPriceBookImportData(null)}
-                books={priceBooks}
-                onUpdateBooks={canEditPriceBooks ? handleUpdatePriceBooks : () => { notify('Non hai i permessi per modificare i prezzari.', 'warning'); }}
-              />
+              <React.Suspense fallback={<div className="w-96 border-l border-slate-200 bg-white shadow-2xl" />}>
+                <PriceBookPanel 
+                  onClose={() => setShowPriceBook(false)}
+                  onPriceBookItemUpdate={handlePriceBookItemUpdate}
+                  onCategoryColorUpdate={handleCategoryColorUpdate}
+                  onAddItems={(items) => handleAddItemsFromPriceBook(items)}
+                  onAddCategory={(cat) => handleImportCategory(selectedNode ? selectedNode.id : project.rootWBS.id, cat)}
+                  onImportCategories={(cats) => handleImportCategories(selectedNode ? selectedNode.id : project.rootWBS.id, cats)}
+                  externalImportData={priceBookImportData}
+                  onClearExternalImport={() => setPriceBookImportData(null)}
+                  books={priceBooks}
+                  onUpdateBooks={canEditPriceBooks ? handleUpdatePriceBooks : () => { notify('Non hai i permessi per modificare i prezzari.', 'warning'); }}
+                />
+              </React.Suspense>
             </div>
         )}
       </div>
 
 
+      <React.Suspense fallback={null}>
       {showPrintPreview && (
           <PrintPreview 
             project={project} 
@@ -3126,7 +3125,11 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
       )}
 
       {nodeToDelete && (
-        <div className="fixed inset-0 bg-gray-900/50 flex items-center justify-center z-50 p-4">
+        <DialogOverlay
+          onClose={() => setNodeToDelete(null)}
+          label="Elimina categoria"
+          className="fixed inset-0 bg-gray-900/50 flex items-center justify-center z-50 p-4"
+        >
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
             <h3 className="text-xl font-bold mb-4">Elimina Categoria</h3>
             <p className="mb-6 text-gray-700">Sei sicuro di voler eliminare questa categoria? L'operazione non può essere annullata ed eliminerà anche tutte le sottocategorie e voci associate.</p>
@@ -3135,7 +3138,7 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
               <button onClick={confirmDeleteNode} className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded font-medium disabled:opacity-50">Elimina</button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
 
       {/* BARRA TOTALE OFFERTA DITTA */}
@@ -3192,7 +3195,11 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
 
       {/* MODALE MODIFICA NOME/DESCRIZIONE COMPUTO */}
       {showProjectInfoModal && (
-        <div className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4">
+        <DialogOverlay
+          onClose={() => setShowProjectInfoModal(false)}
+          label="Nome e descrizione del computo"
+          className="fixed inset-0 bg-slate-900/60 flex items-center justify-center z-50 p-4"
+        >
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
             <div className="bg-slate-900 text-white p-4 flex justify-between items-center shrink-0">
               <div className="flex items-center gap-2 font-bold text-base">
@@ -3205,8 +3212,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
             </div>
             <form onSubmit={handleSaveProjectInfo} className="p-5 space-y-4 overflow-y-auto text-sm">
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1.5">Nome Computo</label>
+                <label htmlFor="editor-project-name" className="block text-xs font-bold text-slate-700 uppercase mb-1.5">Nome Computo</label>
                 <input
+                  id="editor-project-name"
                   autoFocus
                   type="text"
                   value={projectNameDraft}
@@ -3216,8 +3224,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1.5">Descrizione</label>
+                <label htmlFor="editor-project-description" className="block text-xs font-bold text-slate-700 uppercase mb-1.5">Descrizione</label>
                 <textarea
+                  id="editor-project-description"
                   value={projectDescDraft}
                   onChange={(e) => setProjectDescDraft(e.target.value)}
                   className="field h-28 resize-none"
@@ -3230,7 +3239,7 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
               </div>
             </form>
           </div>
-        </div>
+        </DialogOverlay>
       )}
 
       {/* MODALE DOCUMENTI */}
@@ -3349,21 +3358,26 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
 
       {/* MODALE ANAGRAFICA DITTA */}
       {showDittaModal && (
-        <div className="fixed inset-0 bg-gray-900/60 flex items-center justify-center z-50 p-4">
+        <DialogOverlay
+          onClose={() => setShowDittaModal(false)}
+          label="Anagrafica ditta offerente"
+          className="fixed inset-0 bg-gray-900/60 flex items-center justify-center z-50 p-4"
+        >
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
             <div className="bg-slate-900 text-white p-4 flex justify-between items-center shrink-0">
               <div className="flex items-center gap-2 font-bold text-base">
                 <Building2 size={20} className="text-emerald-300" />
                 Anagrafica e Note Ditta Offerente
               </div>
-              <button onClick={() => setShowDittaModal(false)} className="text-slate-300 hover:text-white">
+              <button onClick={() => setShowDittaModal(false)} className="text-slate-300 hover:text-white" aria-label="Chiudi">
                 <X size={20} />
               </button>
             </div>
             <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-sm">
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Ragione Sociale Ditta *</label>
+                <label htmlFor="ditta-company-name" className="block text-xs font-bold text-gray-700 uppercase mb-1">Ragione Sociale Ditta *</label>
                 <input 
+                  id="ditta-company-name"
                   type="text" 
                   value={project.contractorDetails?.companyName || ''}
                   onChange={(e) => updateProject({ ...project, contractorDetails: { ...(project.contractorDetails || {}), companyName: e.target.value } })}
@@ -3373,8 +3387,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">P.IVA / Cod. Fiscale</label>
+                  <label htmlFor="ditta-vat" className="block text-xs font-bold text-gray-700 uppercase mb-1">P.IVA / Cod. Fiscale</label>
                   <input 
+                    id="ditta-vat"
                     type="text" 
                     value={project.contractorDetails?.vatNumber || ''}
                     onChange={(e) => updateProject({ ...project, contractorDetails: { ...(project.contractorDetails || {}), vatNumber: e.target.value } })}
@@ -3383,8 +3398,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Referente Lavori</label>
+                  <label htmlFor="ditta-contact" className="block text-xs font-bold text-gray-700 uppercase mb-1">Referente Lavori</label>
                   <input 
+                    id="ditta-contact"
                     type="text" 
                     value={project.contractorDetails?.contactPerson || ''}
                     onChange={(e) => updateProject({ ...project, contractorDetails: { ...(project.contractorDetails || {}), contactPerson: e.target.value } })}
@@ -3394,8 +3410,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Indirizzo Sede Legale</label>
+                <label htmlFor="ditta-address" className="block text-xs font-bold text-gray-700 uppercase mb-1">Indirizzo Sede Legale</label>
                 <input 
+                  id="ditta-address"
                   type="text" 
                   value={project.contractorDetails?.address || ''}
                   onChange={(e) => updateProject({ ...project, contractorDetails: { ...(project.contractorDetails || {}), address: e.target.value } })}
@@ -3405,8 +3422,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Telefono / Cellulare</label>
+                  <label htmlFor="ditta-phone" className="block text-xs font-bold text-gray-700 uppercase mb-1">Telefono / Cellulare</label>
                   <input 
+                    id="ditta-phone"
                     type="text" 
                     value={project.contractorDetails?.phone || ''}
                     onChange={(e) => updateProject({ ...project, contractorDetails: { ...(project.contractorDetails || {}), phone: e.target.value } })}
@@ -3415,8 +3433,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Email / PEC</label>
+                  <label htmlFor="ditta-email" className="block text-xs font-bold text-gray-700 uppercase mb-1">Email / PEC</label>
                   <input 
+                    id="ditta-email"
                     type="email" 
                     value={project.contractorDetails?.email || ''}
                     onChange={(e) => updateProject({ ...project, contractorDetails: { ...(project.contractorDetails || {}), email: e.target.value } })}
@@ -3427,8 +3446,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Validità Offerta (Giorni)</label>
+                  <label htmlFor="ditta-validity" className="block text-xs font-bold text-gray-700 uppercase mb-1">Validità Offerta (Giorni)</label>
                   <input 
+                    id="ditta-validity"
                     type="number" 
                     value={project.contractorDetails?.validityDays || 60}
                     onChange={(e) => updateProject({ ...project, contractorDetails: { ...(project.contractorDetails || {}), validityDays: parseInt(e.target.value, 10) || 60 } })}
@@ -3436,8 +3456,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Tempo Esecuzione Totale (gg)</label>
+                  <label htmlFor="ditta-total-days" className="block text-xs font-bold text-gray-700 uppercase mb-1">Tempo Esecuzione Totale (gg)</label>
                   <input 
+                    id="ditta-total-days"
                     type="number" 
                     value={project.contractorDetails?.totalDays || ''}
                     onChange={(e) => updateProject({ ...project, contractorDetails: { ...(project.contractorDetails || {}), totalDays: parseInt(e.target.value, 10) || undefined } })}
@@ -3447,8 +3468,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Note e Condizioni Particolari dell'Offerta</label>
+                <label htmlFor="ditta-notes" className="block text-xs font-bold text-gray-700 uppercase mb-1">Note e Condizioni Particolari dell'Offerta</label>
                 <textarea 
+                  id="ditta-notes"
                   rows={3}
                   value={project.contractorDetails?.notes || ''}
                   onChange={(e) => updateProject({ ...project, contractorDetails: { ...(project.contractorDetails || {}), notes: e.target.value } })}
@@ -3466,7 +3488,7 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
               </button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
 
       {showTeamModal && (
@@ -3486,7 +3508,11 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
       )}
 
       {showUomModal && (
-        <div className="fixed inset-0 bg-gray-900/50 flex items-center justify-center z-50 p-4">
+        <DialogOverlay
+          onClose={() => setShowUomModal(false)}
+          label="Unità di misura"
+          className="fixed inset-0 bg-gray-900/50 flex items-center justify-center z-50 p-4"
+        >
           <div className="bg-white rounded-xl shadow-xl w-full max-w-md flex flex-col max-h-[90vh]">
             <div className="p-4 border-b flex justify-between items-center">
               <h2 className="font-bold text-lg">Unità di Misura</h2>
@@ -3498,6 +3524,7 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
                      type="text" 
                      id="new-uom-input" 
                      placeholder="Nuova U.M. (es. mq, ml, a corpo)" 
+                     aria-label="Nuova unità di misura" 
                      className="flex-1 border border-gray-300 rounded px-3 py-2 text-sm"
                      onKeyDown={(e) => {
                          if (e.key === 'Enter') {
@@ -3534,16 +3561,21 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
                </div>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
 
       {categoryToRename && (
-        <div className="fixed inset-0 bg-gray-900/50 flex items-center justify-center z-[160] p-4">
+        <DialogOverlay
+          onClose={() => setCategoryToRename(null)}
+          label="Rinomina categoria"
+          className="fixed inset-0 bg-gray-900/50 flex items-center justify-center z-[160] p-4"
+        >
           <div className="bg-white rounded-xl shadow-xl w-full max-w-sm p-5">
             <h3 className="font-bold text-base mb-3 text-gray-800">Rinomina Categoria</h3>
             <input 
               autoFocus
               type="text" 
+              aria-label="Nuovo nome categoria"
               value={categoryToRename.name} 
               onChange={(e) => setCategoryToRename({ ...categoryToRename, name: e.target.value })}
               onKeyDown={(e) => {
@@ -3573,8 +3605,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
               </button>
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
+      </React.Suspense>
 
       {isMobile && (
         <div className="no-print fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t border-slate-200 bg-white/95 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden">

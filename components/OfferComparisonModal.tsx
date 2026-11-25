@@ -2,6 +2,10 @@ import React, { useMemo, useRef, useState } from 'react';
 import type { WorkBook } from 'xlsx';
 import { ContractorOffer, OfferItemPrice, OfferComparisonSettings, Project, CostItem, WBSNode } from '../types';
 import { X, Upload, Download, Save, Trash2, Scale, Award, AlertCircle, FileSpreadsheet, FileText, Info, Building2, CalendarDays, Clock, Percent, Plus, Search, ArrowLeft, Copy, RotateCcw, Pencil, Printer } from 'lucide-react';
+import { escapeHtml } from '../services/html';
+import { printHtmlDocument } from '../services/printHtml';
+import { currency } from '../services/format';
+import { DialogOverlay } from './ui/DialogOverlay';
 
 interface Props {
   project: Project;
@@ -46,18 +50,6 @@ type OfferDraft = {
   notes: string;
   rows: Record<string, DraftRow>;
 };
-
-const currency = (value: number) =>
-  `€ ${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-const escapeHtml = (value: string) =>
-  value.replace(/[&<>"']/g, char => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  }[char] as string));
 
 const DEFAULT_COMPARISON_SETTINGS: OfferComparisonSettings = {
   criterion: 'price',
@@ -904,38 +896,6 @@ export const OfferComparisonModal: React.FC<Props> = ({ project, canEdit, canExp
     XLSX.writeFile(workbook, `${cleanName}_confronto_offerte.xlsx`);
   };
 
-  const printHtmlDocument = (html: string) => {
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-
-    const frameWindow = iframe.contentWindow;
-    if (!frameWindow) {
-      iframe.remove();
-      window.print();
-      return;
-    }
-
-    frameWindow.document.open();
-    frameWindow.document.write(html);
-    frameWindow.document.close();
-
-    window.setTimeout(() => {
-      try {
-        frameWindow.focus();
-        frameWindow.print();
-      } catch {
-        window.print();
-      }
-    }, 200);
-
-    window.setTimeout(() => iframe.remove(), 60000);
-  };
 
   const handlePrintComparison = () => {
     if (!canExport || offers.length === 0) return;
@@ -1210,7 +1170,11 @@ export const OfferComparisonModal: React.FC<Props> = ({ project, canEdit, canExp
     importPreviewStats.matched > 0;
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-6">
+    <DialogOverlay
+      onClose={onClose}
+      label="Confronto offerte ditte"
+      className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-6"
+    >
       <div className="flex h-[94vh] w-full max-w-[1400px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl">
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-800 bg-slate-900 px-4 py-3 text-white sm:px-6">
@@ -2088,6 +2052,6 @@ export const OfferComparisonModal: React.FC<Props> = ({ project, canEdit, canExp
           <button onClick={onClose} className="btn btn-primary sm:ml-auto">Chiudi</button>
         </div>
       </div>
-    </div>
+    </DialogOverlay>
   );
 };

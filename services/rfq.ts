@@ -1,6 +1,6 @@
 import { Project, RfqRequest } from '../types';
-
-const dateLabel = (ts?: number) => (ts ? new Date(ts).toLocaleDateString('it-IT') : '—');
+import { dateLabel } from './format';
+import { downloadBlob } from './download';
 
 export function buildRfqEmail(project: Project, request: RfqRequest): { subject: string; body: string } {
   const deadline = request.deadline ? dateLabel(request.deadline) : 'da concordare';
@@ -68,13 +68,6 @@ export function buildRfqEml(project: Project, request: RfqRequest): string {
 export function downloadRfqEml(project: Project, request: RfqRequest): void {
   const content = buildRfqEml(project, request);
   const blob = new Blob([content], { type: 'message/rfc822;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
   const clean = request.companyName.replace(/[^\w.-]+/g, '_') || 'richiesta';
-  link.href = url;
-  link.download = `richiesta_preventivo_${clean}.eml`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  downloadBlob(blob, `richiesta_preventivo_${clean}.eml`);
 }

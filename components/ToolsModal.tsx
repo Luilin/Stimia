@@ -14,6 +14,8 @@ import {
 } from '../services/projectVersions';
 import { XpweImportResult, createPriceBookFromXpwe, downloadXpwe, parseXpwe, parseXpwePriceBook } from '../services/xpwe';
 import { externalizePriceBooks } from '../services/priceBooksStorage';
+import { currency } from '../services/format';
+import { DialogOverlay } from './ui/DialogOverlay';
 
 interface Props {
   project: Project;
@@ -24,9 +26,6 @@ interface Props {
 }
 
 type NodeOption = { id: string; path: string; amount: number };
-
-const currency = (value: number) =>
-  `€ ${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const weekDay = (ts: number) => new Date(ts).toLocaleDateString('it-IT');
 
@@ -253,17 +252,6 @@ export const ToolsModal: React.FC<Props> = ({ project, selectedNode, canEdit, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, project.id]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   const handleCreateVersion = async () => {
     if (!canEdit) return;
     setVersionsBusy(true);
@@ -403,7 +391,11 @@ export const ToolsModal: React.FC<Props> = ({ project, selectedNode, canEdit, on
   };
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="tools-title">
+    <DialogOverlay
+      onClose={onClose}
+      labelledBy="tools-title"
+      className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-6"
+    >
       <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl">
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-800 bg-slate-900 px-4 py-3 text-white sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -931,6 +923,6 @@ export const ToolsModal: React.FC<Props> = ({ project, selectedNode, canEdit, on
           <button onClick={onClose} className="btn btn-neutral">Chiudi</button>
         </div>
       </div>
-    </div>
+    </DialogOverlay>
   );
 };

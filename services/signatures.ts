@@ -1,4 +1,6 @@
 import { Project, SignatureRecord } from '../types';
+import { escapeHtml } from './html';
+import { printHtmlDocument } from './printHtml';
 
 interface SignInput {
   project: Project;
@@ -51,25 +53,7 @@ export async function signDocument(input: SignInput): Promise<SignatureRecord> {
   };
 }
 
-const escapeHtml = (value: string) =>
-  String(value ?? '').replace(/[&<>"']/g, char => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  }[char] as string));
-
 export function printSignatureReceipt(record: SignatureRecord, project: Project): void {
-  const iframe = document.createElement('iframe');
-  iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
-  iframe.style.border = '0';
-  document.body.appendChild(iframe);
-
   const html = `<!doctype html>
 <html lang="it">
 <head>
@@ -120,23 +104,5 @@ export function printSignatureReceipt(record: SignatureRecord, project: Project)
 </body>
 </html>`;
 
-  const frameWindow = iframe.contentWindow;
-  if (!frameWindow) {
-    iframe.remove();
-    window.print();
-    return;
-  }
-
-  frameWindow.document.open();
-  frameWindow.document.write(html);
-  frameWindow.document.close();
-  window.setTimeout(() => {
-    try {
-      frameWindow.focus();
-      frameWindow.print();
-    } catch {
-      window.print();
-    }
-  }, 200);
-  window.setTimeout(() => iframe.remove(), 60000);
+  printHtmlDocument(html);
 }

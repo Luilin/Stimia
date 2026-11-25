@@ -351,7 +351,7 @@ export const WBSTree: React.FC<WBSTreeProps> = ({
         
         {/* Empty state hint only if no children and strictly inside the editor sidebar container */}
         {node.children.length === 0 && (
-          <div className="p-4 text-center text-gray-400 text-xs border-2 border-dashed border-gray-200 rounded m-2 pointer-events-none">
+          <div className="p-4 text-center text-gray-500 text-xs border-2 border-dashed border-gray-200 rounded m-2 pointer-events-none">
             Nessuna categoria WBS.<br/>
             Clicca "+" o trascina qui per iniziare.
           </div>
@@ -359,7 +359,7 @@ export const WBSTree: React.FC<WBSTreeProps> = ({
 
         <button 
           onClick={handleAddChild}
-          className="w-full mt-2 py-2 flex items-center justify-center gap-2 text-xs font-bold text-accent-600 bg-accent-50 hover:bg-accent-100 rounded border border-dashed border-accent-200 transition-colors"
+          className="w-full mt-2 py-2 flex items-center justify-center gap-2 text-xs font-bold text-accent-700 bg-accent-50 hover:bg-accent-100 rounded border border-dashed border-accent-200 transition-colors"
         >
           <Plus size={14} /> AGGIUNGI CAPITOLO
         </button>

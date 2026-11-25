@@ -1,7 +1,6 @@
-export const currency = (value: number) =>
-  `€ ${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+import { currency, dateLabel } from '../../services/format';
 
-export const dateLabel = (ts?: number) => (ts ? new Date(ts).toLocaleDateString('it-IT') : '—');
+export { currency, dateLabel };
 
 export const toDateInput = (ts?: number) => {
   if (!ts) return '';

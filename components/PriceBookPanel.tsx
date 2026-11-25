@@ -3,177 +3,14 @@ import { PriceBookItem, PriceBook, PriceBookCategory } from '../types';
 import { Search, BookOpen, Tag, Download, Plus, X, Edit2, Trash2, Folder, FolderOpen, ChevronRight, ChevronDown, FileSpreadsheet, ArrowDownAZ, AlertTriangle, CornerDownLeft, FileText, Copy, ArrowRight, Undo, Redo, Palette, Hash, BookUp, Loader2, Upload } from 'lucide-react';
 import { createPriceBookFromXpwe, parseXpwePriceBook } from '../services/xpwe';
 import { loadPdfJs } from '../services/pdfjs';
+import { DialogOverlay } from './ui/DialogOverlay';
+import { csvBlob } from '../services/csv';
+import { downloadBlob } from '../services/download';
 // --- MOCK DATA GENERATORS ---
 
 const generateId = () => Math.random().toString(36).substr(2, 9);
 
-export const DEFAULT_BOOKS: PriceBook[] = [
-    {
-        id: 'pb_default',
-        name: 'Listino Regionale 2024',
-        description: 'Prezzario di esempio: opere edili, architettoniche e impiantistiche',
-        rootCategory: {
-            id: 'root',
-            code: '',
-            name: 'Root',
-            items: [],
-            children: [
-                {
-                    id: 'cat_1',
-                    code: 'A',
-                    name: 'Scavi e Demolizioni',
-                    color: '#e0f2fe',
-                    items: [],
-                    children: [
-                        {
-                            id: 'sub_1_1',
-                            code: 'A.01',
-                            name: 'Scavi in genere',
-                            children: [],
-                            items: [
-                                { id: 'item_1', code: 'A.01.01', description: 'Scavo a sezione obbligata', uom: 'm³', price: 12.50 },
-                                { id: 'item_2', code: 'A.01.02', description: 'Scavo di sbancamento', uom: 'm³', price: 8.40 },
-                            ]
-                        },
-                        {
-                            id: 'sub_1_2',
-                            code: 'A.02',
-                            name: 'Demolizioni',
-                            children: [],
-                            items: [
-                                { id: 'item_3', code: 'A.02.01', description: 'Demolizione CLS armato', uom: 'm³', price: 150.00 },
-                            ]
-                        }
-                    ]
-                },
-                {
-                    id: 'cat_2',
-                    code: 'B',
-                    name: 'Opere Strutturali',
-                    color: '#fce7f3',
-                    items: [],
-                    children: [
-                        {
-                            id: 'sub_2_1',
-                            code: 'B.01',
-                            name: 'Calcestruzzi',
-                            children: [],
-                            items: [
-                                { id: 'item_4', code: 'B.01.01', description: 'CLS Rck 30', uom: 'm³', price: 120.00 },
-                            ]
-                        }
-                    ]
-                },
-                {
-                    id: 'cat_3',
-                    code: 'C',
-                    name: 'Opere Architettoniche',
-                    color: '#dcfce7',
-                    items: [],
-                    children: [
-                        {
-                            id: 'sub_3_1',
-                            code: 'C.01',
-                            name: 'Murature e Tramezzi',
-                            children: [],
-                            items: [
-                                { id: 'item_5', code: 'C.01.01', description: 'Tramezzo in laterizio 8 cm', uom: 'm²', price: 28.50 },
-                                { id: 'item_6', code: 'C.01.02', description: 'Muratura in blocchi di tufo 30 cm', uom: 'm³', price: 145.00 },
-                                { id: 'item_7', code: 'C.01.03', description: 'Parete in cartongesso doppia lastra', uom: 'm²', price: 42.00 },
-                            ]
-                        },
-                        {
-                            id: 'sub_3_2',
-                            code: 'C.02',
-                            name: 'Intonaci e Finiture',
-                            children: [],
-                            items: [
-                                { id: 'item_8', code: 'C.02.01', description: 'Intonaco civile interno', uom: 'm²', price: 14.50 },
-                                { id: 'item_9', code: 'C.02.02', description: 'Rasatura e pittura lavabile (due mani)', uom: 'm²', price: 9.80 },
-                                { id: 'item_10', code: 'C.02.03', description: 'Controsoffitto in cartongesso', uom: 'm²', price: 35.00 },
-                            ]
-                        },
-                        {
-                            id: 'sub_3_3',
-                            code: 'C.03',
-                            name: 'Pavimenti e Rivestimenti',
-                            children: [],
-                            items: [
-                                { id: 'item_11', code: 'C.03.01', description: 'Massetto cementizio per sottofondo', uom: 'm²', price: 12.00 },
-                                { id: 'item_12', code: 'C.03.02', description: 'Pavimento in gres porcellanato 60x60', uom: 'm²', price: 45.00 },
-                                { id: 'item_13', code: 'C.03.03', description: 'Battiscopa in ceramica h 10 cm', uom: 'm', price: 8.50 },
-                            ]
-                        },
-                        {
-                            id: 'sub_3_4',
-                            code: 'C.04',
-                            name: 'Serramenti e Porte',
-                            children: [],
-                            items: [
-                                { id: 'item_14', code: 'C.04.01', description: 'Porta interna in legno tamburato', uom: 'cad', price: 220.00 },
-                                { id: 'item_15', code: 'C.04.02', description: 'Finestra in PVC con doppio vetro', uom: 'm²', price: 180.00 },
-                                { id: 'item_16', code: 'C.04.03', description: "Portoncino d'ingresso blindato", uom: 'cad', price: 950.00 },
-                            ]
-                        }
-                    ]
-                },
-                {
-                    id: 'cat_4',
-                    code: 'D',
-                    name: 'Impianti',
-                    color: '#e0e7ff',
-                    items: [],
-                    children: [
-                        {
-                            id: 'sub_4_1',
-                            code: 'D.01',
-                            name: 'Impianto Elettrico',
-                            children: [],
-                            items: [
-                                { id: 'item_17', code: 'D.01.01', description: 'Punto luce completo (frutto e placche)', uom: 'cad', price: 45.00 },
-                                { id: 'item_18', code: 'D.01.02', description: 'Punto presa 16A con terra', uom: 'cad', price: 38.00 },
-                                { id: 'item_19', code: 'D.01.03', description: 'Quadro elettrico 12 moduli', uom: 'cad', price: 180.00 },
-                                { id: 'item_20', code: 'D.01.04', description: 'Cavo elettrico 3x2,5 mm²', uom: 'm', price: 3.20 },
-                            ]
-                        },
-                        {
-                            id: 'sub_4_2',
-                            code: 'D.02',
-                            name: 'Impianto Idraulico',
-                            children: [],
-                            items: [
-                                { id: 'item_21', code: 'D.02.01', description: 'Punto acqua fredda/calda', uom: 'cad', price: 55.00 },
-                                { id: 'item_22', code: 'D.02.02', description: 'Scarico in PVC diametro 50 mm', uom: 'm', price: 12.00 },
-                                { id: 'item_23', code: 'D.02.03', description: 'Termoarredo in acciaio', uom: 'cad', price: 320.00 },
-                            ]
-                        },
-                        {
-                            id: 'sub_4_3',
-                            code: 'D.03',
-                            name: 'Climatizzazione',
-                            children: [],
-                            items: [
-                                { id: 'item_24', code: 'D.03.01', description: 'Split climatizzatore 9000 BTU', uom: 'cad', price: 650.00 },
-                                { id: 'item_25', code: 'D.03.02', description: 'Linea frigorifera completa', uom: 'm', price: 18.00 },
-                            ]
-                        },
-                        {
-                            id: 'sub_4_4',
-                            code: 'D.04',
-                            name: 'Sicurezza e Antincendio',
-                            children: [],
-                            items: [
-                                { id: 'item_26', code: 'D.04.01', description: 'Rilevatore di fumo', uom: 'cad', price: 35.00 },
-                                { id: 'item_27', code: 'D.04.02', description: 'Estintore a polvere 6 kg', uom: 'cad', price: 55.00 },
-                                { id: 'item_28', code: 'D.04.03', description: 'Citofono con videocamera', uom: 'cad', price: 280.00 },
-                            ]
-                        }
-                    ]
-                }
-            ]
-        }
-    }
-];
+export { DEFAULT_BOOKS } from './priceBooks/defaults';
 
 // Pastel colors for new categories (high contrast with black text)
 const PASTEL_COLORS = [
@@ -2150,20 +1987,16 @@ export const PriceBookPanel: React.FC<PriceBookPanelProps> = ({
   };
   
   const handleExportCSV = () => {
-    let csv = "Codice;Categoria;Codice Voce;Descrizione;U.M.;Prezzo\n";
-    const traverse = (node: PriceBookCategory, path: string) => {
+    const rows: unknown[][] = [['Codice', 'Categoria', 'Codice Voce', 'Descrizione', 'U.M.', 'Prezzo']];
+    const traverse = (node: PriceBookCategory) => {
         const catName = node.name !== 'Root' ? node.name : '';
         node.items.forEach(item => {
-             csv += `"${node.code}";"${catName}";"${item.code}";"${item.description}";"${item.uom}";"${item.price.toLocaleString('it-IT')}"\n`;
+             rows.push([node.code, catName, item.code, item.description, item.uom, item.price.toLocaleString('it-IT')]);
         });
-        node.children.forEach(c => traverse(c, path ? path + " > " + node.name : node.name));
+        node.children.forEach(traverse);
     };
-    traverse(activeBook.rootCategory, "");
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `${activeBook.name}.csv`;
-    link.click();
+    traverse(activeBook.rootCategory);
+    downloadBlob(csvBlob(rows), `${activeBook.name}.csv`);
   };
 
   const startResizing = useCallback((e: React.MouseEvent) => { e.preventDefault(); setIsResizing(true); }, []);
@@ -2344,25 +2177,37 @@ export const PriceBookPanel: React.FC<PriceBookPanelProps> = ({
 
       {/* Color Picker, Category, Book, Copy Modals ... */}
       {showColorModal && (
-        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Colore categoria">
+        <DialogOverlay
+          onClose={() => setShowColorModal(false)}
+          label="Colore categoria"
+          className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4"
+        >
             <div className="bg-white rounded-lg shadow-xl w-full max-w-sm">
                 <div className="p-4 border-b font-bold text-gray-700 flex justify-between items-center"><span className="flex items-center gap-2"><Palette size={18}/> Seleziona Colore</span><button onClick={() => setShowColorModal(false)} aria-label="Chiudi selezione colore"><X size={18}/></button></div>
                 <div className="p-4"><div className="mb-4"><label className="block text-xs font-bold text-gray-500 mb-2">Colori Suggeriti</label><div className="flex flex-wrap gap-3">{PASTEL_COLORS.map(c => (<button key={c} onClick={() => setTempColor(c)} className={`w-8 h-8 rounded-full border shadow-sm transition-transform ${tempColor === c ? 'ring-2 ring-offset-2 ring-emerald-500 scale-110' : 'border-gray-200 hover:scale-105'}`} style={{ backgroundColor: c }} title={c} aria-label={`Colore ${c}`} aria-pressed={tempColor === c} />))}</div></div><div className="mb-4"><label className="block text-xs font-bold text-gray-500 mb-2">Colore Personalizzato</label><div className="flex items-center gap-3"><input type="color" value={tempColor} onChange={(e) => setTempColor(e.target.value)} aria-label="Seleziona colore" className="w-12 h-12 rounded cursor-pointer border-none bg-transparent p-0 overflow-hidden" /><div className="flex-1"><input type="text" value={tempColor} onChange={(e) => setTempColor(e.target.value)} aria-label="Codice colore esadecimale" className="w-full border rounded p-2 text-sm font-mono uppercase" placeholder="#RRGGBB" /></div></div></div><div className="flex justify-end pt-2"><button onClick={handleSaveColor} className="bg-emerald-700 text-white px-6 py-2 rounded font-bold hover:bg-emerald-800 shadow-sm w-full">Applica Colore</button></div></div>
             </div>
-        </div>
+        </DialogOverlay>
       )}
       {showCatModal && (
-        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Categoria prezzario">
+        <DialogOverlay
+          onClose={() => setShowCatModal(false)}
+          label="Categoria prezzario"
+          className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4"
+        >
             <div className="bg-white rounded-lg shadow-xl w-full max-w-sm">
                 <div className="p-4 border-b font-bold text-gray-700 flex justify-between items-center"><span>{editingCatId ? 'Modifica Categoria' : 'Nuova Categoria'}</span><button onClick={() => setShowCatModal(false)} aria-label="Chiudi categoria"><X size={18}/></button></div>
                 <div className="p-4 space-y-3">{!editingCatId && (<div><label className="block text-xs font-bold text-gray-500 mb-1">Categoria Padre</label><select className="w-full border rounded p-2 text-sm" aria-label="Categoria padre" value={targetParentId || activeBook.rootCategory.id} onChange={(e) => handleParentChange(e.target.value)}>{getAllCategoriesFlat.map(c => (<option key={c.id} value={c.id}>{'\u00A0'.repeat(c.depth * 2)} {c.code} {c.name}</option>))}</select></div>)}<div><label className="block text-xs font-bold text-gray-500 mb-1">Codice</label><div className="flex items-center gap-1">{parentPrefix && <span className="text-gray-500 text-sm font-mono">{parentPrefix}</span>}<input autoFocus className="w-full border p-2 rounded text-sm font-mono" aria-label="Codice categoria" value={catFormData.code.replace(parentPrefix, '')} onChange={(e) => setCatFormData({...catFormData, code: parentPrefix + e.target.value})} placeholder="01" /></div></div><div><label className="block text-xs font-bold text-gray-500 mb-1">Nome</label><input className="w-full border p-2 rounded text-sm" aria-label="Nome categoria" value={catFormData.name} onChange={(e) => setCatFormData({...catFormData, name: e.target.value})} placeholder="Nome categoria"/></div>{canEditColor && (<div><label className="block text-xs font-bold text-gray-500 mb-1">Colore (Opzionale)</label><div className="flex flex-wrap gap-2">{PASTEL_COLORS.map(c => (<button key={c} onClick={() => setCatFormData({...catFormData, color: c})} className={`w-6 h-6 rounded-full border ${catFormData.color === c ? 'ring-2 ring-offset-1 ring-gray-400 scale-110' : 'border-gray-200'}`} style={{ backgroundColor: c }} aria-label={`Colore ${c}`} aria-pressed={catFormData.color === c} />))}<input type="color" value={catFormData.color} aria-label="Colore categoria" onChange={(e) => setCatFormData({...catFormData, color: e.target.value})} className="w-6 h-6 rounded-full overflow-hidden cursor-pointer border-none p-0"/></div></div>)}<button onClick={handleSaveCategory} className="w-full bg-emerald-700 text-white py-2 rounded font-bold hover:bg-emerald-800 mt-2">Salva</button></div>
             </div>
-        </div>
+        </DialogOverlay>
       )}
 
       {/* Item Modal with Toggle Button */}
       {showItemModal && (
-        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Voce prezzario">
+        <DialogOverlay
+          onClose={() => setShowItemModal(false)}
+          label="Voce prezzario"
+          className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4"
+        >
             <div className="bg-white rounded-lg shadow-xl w-full max-w-md">
                 <div className="p-4 border-b font-bold text-gray-700 flex justify-between items-center"><span>{editingItemId ? 'Modifica Voce' : 'Nuova Voce'}</span><button onClick={() => setShowItemModal(false)} aria-label="Chiudi voce"><X size={18}/></button></div>
                 <div className="p-4 space-y-3">
@@ -2383,19 +2228,27 @@ export const PriceBookPanel: React.FC<PriceBookPanelProps> = ({
                     <button onClick={handleSaveItem} className="w-full bg-emerald-700 text-white py-2 rounded font-bold hover:bg-emerald-800 mt-2">Salva</button>
                 </div>
             </div>
-        </div>
+        </DialogOverlay>
       )}
       
       {showBookModal && (
-          <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Prezzario">
+          <DialogOverlay
+            onClose={() => setShowBookModal(false)}
+            label="Prezzario"
+            className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4"
+          >
             <div className="bg-white rounded-lg shadow-xl w-full max-w-sm">
                 <div className="p-4 border-b font-bold text-gray-700 flex justify-between items-center"><span>{editingBookId ? 'Modifica Prezzario' : 'Nuovo Prezzario'}</span><button onClick={() => setShowBookModal(false)} aria-label="Chiudi prezzario"><X size={18}/></button></div>
                 <div className="p-4 space-y-3"><div><label className="block text-xs font-bold text-gray-500 mb-1">Nome Listino</label><input className="w-full border p-2 rounded text-sm" aria-label="Nome listino" value={bookFormData.name} onChange={(e) => setBookFormData({...bookFormData, name: e.target.value})} placeholder="Es. Listino 2024"/></div><div><label className="block text-xs font-bold text-gray-500 mb-1">Descrizione</label><textarea className="w-full border p-2 rounded text-sm h-20 resize-none" aria-label="Descrizione listino" value={bookFormData.desc} onChange={(e) => setBookFormData({...bookFormData, desc: e.target.value})} placeholder="Dettagli..."/></div><button onClick={handleSaveBook} className="w-full bg-emerald-700 text-white py-2 rounded font-bold hover:bg-emerald-800 mt-2">Salva</button></div>
             </div>
-        </div>
+        </DialogOverlay>
       )}
       {(copyItemTargets || copyCategoryTargets) && (
-        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Copia o sposta voci">
+        <DialogOverlay
+          onClose={() => { setCopyItemTargets(null); setCopyCategoryTargets(null); }}
+          label="Copia o sposta voci"
+          className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4"
+        >
             <div className="bg-white rounded-lg shadow-xl w-full max-w-md">
                 <div className="p-4 border-b font-bold text-gray-700 flex justify-between items-center">
                     <span>
@@ -2452,10 +2305,14 @@ export const PriceBookPanel: React.FC<PriceBookPanelProps> = ({
                     </div>
                 </div>
             </div>
-        </div>
+        </DialogOverlay>
       )}
       {showCsvWizard && (
-          <div className="fixed inset-0 bg-black/50 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Importa PDF o CSV">
+          <DialogOverlay
+            onClose={() => setShowCsvWizard(false)}
+            label="Importa PDF o CSV"
+            className="fixed inset-0 bg-black/50 z-[70] flex items-center justify-center p-4"
+          >
               <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl h-[80vh] flex flex-col">
                   <div className="p-4 border-b font-bold text-gray-700 flex justify-between items-center bg-emerald-50">
                       <span className="flex items-center gap-2">
@@ -2550,7 +2407,7 @@ export const PriceBookPanel: React.FC<PriceBookPanelProps> = ({
                                     </div>
                   <div className="p-4 border-t bg-gray-50 flex justify-end gap-3">{wizardStep === 'categories' && (<button onClick={() => setWizardStep('mapping')} className="px-4 py-2 border rounded text-gray-600 hover:bg-white">Indietro</button>)}{wizardStep === 'mapping' ? (<button onClick={analyzeCsvCategories} disabled={Object.values(csvMapping).every(v => v === 'ignore')} className="px-4 py-2 bg-emerald-700 text-white rounded font-bold hover:bg-emerald-800 disabled:opacity-50">Avanti: Verifica Categorie</button>) : (<button onClick={executeCsvImport} className="px-4 py-2 bg-emerald-700 text-white rounded font-bold hover:bg-emerald-800 shadow-sm flex items-center gap-2"><Download size={16}/> Importa Dati</button>)}</div>
               </div>
-          </div>
+          </DialogOverlay>
       )}
 
     </div>

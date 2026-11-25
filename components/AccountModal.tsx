@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { KeyRound, LogOut, MailCheck, ShieldAlert, Trash2, X, Loader2, HardDrive } from 'lucide-react';
 import { SUPABASE_MODE } from '../services/mode';
+import { DialogOverlay } from './ui/DialogOverlay';
 import { prefetchOfflineDependencies } from '../services/offlinePrefetch';
 import {
   deleteAccount,
@@ -124,7 +125,11 @@ export const AccountModal: React.FC<Props> = ({ email, onClose, onSignedOut }) =
   };
 
   return (
-    <div className="fixed inset-0 z-[170] flex items-center justify-center bg-slate-900/60 p-3 backdrop-blur-sm sm:p-6">
+    <DialogOverlay
+      onClose={onClose}
+      label="Account"
+      className="fixed inset-0 z-[170] flex items-center justify-center bg-slate-900/60 p-3 backdrop-blur-sm sm:p-6"
+    >
       <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 sm:px-5">
           <div className="min-w-0">
@@ -186,6 +191,7 @@ export const AccountModal: React.FC<Props> = ({ email, onClose, onSignedOut }) =
                     onChange={(event) => setNewPassword(event.target.value)}
                     className="field"
                     placeholder="Nuova password (min. 6 caratteri)"
+                    aria-label="Nuova password"
                     minLength={6}
                     autoComplete="new-password"
                   />
@@ -195,6 +201,7 @@ export const AccountModal: React.FC<Props> = ({ email, onClose, onSignedOut }) =
                     onChange={(event) => setConfirmPassword(event.target.value)}
                     className="field"
                     placeholder="Ripeti la nuova password"
+                    aria-label="Ripeti la nuova password"
                     minLength={6}
                     autoComplete="new-password"
                   />
@@ -234,6 +241,7 @@ export const AccountModal: React.FC<Props> = ({ email, onClose, onSignedOut }) =
                   onChange={(event) => setDeleteConfirm(event.target.value)}
                   className="field mb-2"
                   placeholder="Scrivi ELIMINA per confermare"
+                  aria-label="Scrivi ELIMINA per confermare l'eliminazione dell'account"
                 />
                 <button
                   type="button"
@@ -253,6 +261,6 @@ export const AccountModal: React.FC<Props> = ({ email, onClose, onSignedOut }) =
           <button onClick={onClose} className="btn btn-neutral">Chiudi</button>
         </div>
       </div>
-    </div>
+    </DialogOverlay>
   );
 };

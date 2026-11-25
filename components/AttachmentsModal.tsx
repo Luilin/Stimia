@@ -13,6 +13,7 @@ import {
   Loader2, AlertTriangle, Cloud, Info,
 } from 'lucide-react';
 import { cloudFilesEnabled } from '../services/cloudFiles';
+import { DialogOverlay } from './ui/DialogOverlay';
 
 interface Props {
   project: Project;
@@ -92,17 +93,6 @@ export const AttachmentsModal: React.FC<Props> = ({ project, canEdit, canExport,
     return () => URL.revokeObjectURL(url);
   }, [preview]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      if (preview) setPreview(null);
-      else onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [preview, onClose]);
-
   const filtered = useMemo(
     () => attachments.filter(item => !nodeFilter || item.nodeId === nodeFilter),
     [attachments, nodeFilter]
@@ -163,7 +153,11 @@ export const AttachmentsModal: React.FC<Props> = ({ project, canEdit, canExport,
   };
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="attachments-title">
+    <DialogOverlay
+      onClose={onClose}
+      labelledBy="attachments-title"
+      className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-6"
+    >
       <div className="flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl">
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-800 bg-slate-900 px-4 py-3 text-white sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -328,7 +322,12 @@ export const AttachmentsModal: React.FC<Props> = ({ project, canEdit, canExport,
       </div>
 
       {preview && (
-        <div className="fixed inset-0 z-[160] flex items-center justify-center bg-slate-900/80 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="attachment-preview-title" onClick={() => setPreview(null)}>
+        <DialogOverlay
+          onClose={() => setPreview(null)}
+          labelledBy="attachment-preview-title"
+          closeOnBackdropClick
+          className="fixed inset-0 z-[160] flex items-center justify-center bg-slate-900/80 p-3 backdrop-blur-sm"
+        >
           <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-2.5">
               <div className="min-w-0">
@@ -357,8 +356,8 @@ export const AttachmentsModal: React.FC<Props> = ({ project, canEdit, canExport,
               )}
             </div>
           </div>
-        </div>
+        </DialogOverlay>
       )}
-    </div>
+    </DialogOverlay>
   );
 };

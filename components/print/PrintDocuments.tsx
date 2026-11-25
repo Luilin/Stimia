@@ -1,6 +1,7 @@
 import React from 'react';
 import { CostItem, Project, QuadroEconomicoSettings, WBSNode } from '../../types';
 import { projectDeadlines } from '../../services/calendar';
+import { currency, dateLabel } from '../../services/format';
 
 export type PrintDocumentType =
   | 'computo'
@@ -78,11 +79,6 @@ interface Props {
 }
 
 type FlatEntry = { categoryCode: string; categoryName: string; item: CostItem };
-
-const currency = (value: number) =>
-  `€ ${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-const dateLabel = (ts?: number) => (ts ? new Date(ts).toLocaleDateString('it-IT') : '—');
 
 const flattenItems = (root: WBSNode): FlatEntry[] => {
   const entries: FlatEntry[] = [];

@@ -4,6 +4,8 @@ import { Project, ViewState, EffectivePermissions, FULL_PERMISSIONS, MemberPermi
 import { AccountModal } from './components/AccountModal';
 import { SyncStatusBadge } from './components/SyncStatusBadge';
 import { TeamManagementModal } from './components/TeamManagementModal';
+import { DialogOverlay } from './components/ui/DialogOverlay';
+import { downloadBlob } from './services/download';
 import { getProjects, saveProject, deleteProject } from './services/storage';
 import { deleteProjectAttachments } from './services/attachments';
 import { deleteProjectVersions } from './services/projectVersions';
@@ -17,7 +19,7 @@ import { AuthUser, onAuthStateChanged, signInWithEmail, signInWithGoogle, signOu
 import { SUPABASE_MODE } from './services/mode';
 import { flushSyncQueue } from './services/supabaseProjects';
 import { isGoogleAuthAvailable } from './services/supabase';
-import { EXPECTED_SCHEMA_VERSION, getRemoteSchemaVersion } from './services/schemaVersion';
+import { EXPECTED_SCHEMA_VERSION, checkRemoteSchemaVersion } from './services/schemaVersion';
 
 // L'editor è il pezzo più pesante: lo carichiamo solo quando serve, con
 // prefetch in background per mantenere l'uso offline.
@@ -208,13 +210,14 @@ export default function App() {
     if (!SUPABASE_MODE || !currentUser || !isOnline) return;
 
     let active = true;
-    getRemoteSchemaVersion().then(version => {
+    checkRemoteSchemaVersion().then(check => {
       if (!active) return;
-      if (version === null) {
+      if (check.status === 'missing') {
         setSchemaWarning('Il database non espone la versione dello schema: applica le migrazioni Supabase più recenti.');
-      } else if (version < EXPECTED_SCHEMA_VERSION) {
-        setSchemaWarning(`Il database è alla versione ${version}, il client richiede la ${EXPECTED_SCHEMA_VERSION}.`);
+      } else if (check.status === 'ok' && check.version < EXPECTED_SCHEMA_VERSION) {
+        setSchemaWarning(`Il database è alla versione ${check.version}, il client richiede la ${EXPECTED_SCHEMA_VERSION}.`);
       } else {
+        // 'error' = rete o permessi: non è detto che lo schema sia vecchio.
         setSchemaWarning(null);
       }
     });
@@ -350,12 +353,7 @@ export default function App() {
       setBackupMessage('Preparazione del backup completo…');
       const { exportFullBackup } = await import('./services/fullBackup');
       const blob = await exportFullBackup(projects);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `stimia_backup_${new Date().toISOString().slice(0, 10)}.zip`;
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `stimia_backup_${new Date().toISOString().slice(0, 10)}.zip`);
       const size = blob.size > 1024 * 1024
         ? `${(blob.size / (1024 * 1024)).toFixed(1)} MB`
         : `${Math.max(1, Math.round(blob.size / 1024))} KB`;
@@ -517,7 +515,7 @@ export default function App() {
 
   if (passwordRecovery) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-100 via-slate-50 to-emerald-50 p-4 sm:p-6">
+      <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-100 via-slate-50 to-emerald-50 p-4 sm:p-6">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/60 sm:p-8">
           <div className="mb-6 flex items-center gap-3">
             <img
@@ -548,8 +546,9 @@ export default function App() {
                 <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">{resetMessage}</div>
               )}
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">Nuova password</label>
+                <label htmlFor="reset-password" className="mb-1.5 block text-xs font-semibold text-slate-700">Nuova password</label>
                 <input
+                  id="reset-password"
                   type="password"
                   value={resetPasswordValue}
                   onChange={event => setResetPasswordValue(event.target.value)}
@@ -560,8 +559,9 @@ export default function App() {
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">Ripeti la password</label>
+                <label htmlFor="reset-password-confirm" className="mb-1.5 block text-xs font-semibold text-slate-700">Ripeti la password</label>
                 <input
+                  id="reset-password-confirm"
                   type="password"
                   value={resetPasswordConfirm}
                   onChange={event => setResetPasswordConfirm(event.target.value)}
@@ -585,7 +585,7 @@ export default function App() {
             </form>
           )}
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -599,7 +599,7 @@ export default function App() {
 
   if (viewState === ViewState.LOGIN) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-100 via-slate-50 to-emerald-50 p-4 sm:p-6">
+      <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-100 via-slate-50 to-emerald-50 p-4 sm:p-6">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/60 sm:p-8">
           <div className="mb-6">
             <img
@@ -636,19 +636,21 @@ export default function App() {
 
           <form onSubmit={handleEmailAuth} className="space-y-4">
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">Email</label>
+              <label htmlFor="login-email" className="mb-1.5 block text-xs font-semibold text-slate-700">Email</label>
               <input 
+                id="login-email"
                 type="email" 
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 className="field"
                 placeholder="nome@email.it"
+                autoComplete="email"
                 required
               />
             </div>
             <div>
               <div className="mb-1.5 flex items-center justify-between">
-                <label className="block text-xs font-semibold text-slate-700">Password</label>
+                <label htmlFor="login-password" className="block text-xs font-semibold text-slate-700">Password</label>
                 {!isRegistering && SUPABASE_MODE && (
                   <button
                     type="button"
@@ -660,10 +662,12 @@ export default function App() {
                 )}
               </div>
               <input 
+                id="login-password"
                 type="password" 
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 className="field"
+                autoComplete={isRegistering ? 'new-password' : 'current-password'}
                 required
                 minLength={6}
               />
@@ -691,7 +695,7 @@ export default function App() {
                   <div className="w-full border-t border-slate-200"></div>
                 </div>
                 <div className="relative flex justify-center text-xs">
-                  <span className="bg-white px-2 text-slate-400">Oppure</span>
+                  <span className="bg-white px-2 text-slate-600">Oppure</span>
                 </div>
               </div>
 
@@ -716,7 +720,11 @@ export default function App() {
         </div>
 
         {showForgotModal && (
-          <div className="fixed inset-0 z-[160] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <DialogOverlay
+            onClose={() => setShowForgotModal(false)}
+            label="Recupera password"
+            className="fixed inset-0 z-[160] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+          >
             <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
               <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
                 <h3 className="text-base font-bold text-slate-900">Recupera password</h3>
@@ -751,13 +759,15 @@ export default function App() {
                       </div>
                     )}
                     <div>
-                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">Email</label>
+                      <label htmlFor="forgot-email" className="mb-1.5 block text-xs font-semibold text-slate-700">Email</label>
                       <input
+                        id="forgot-email"
                         type="email"
                         value={email}
                         onChange={event => setEmail(event.target.value)}
                         className="field"
                         placeholder="nome@email.it"
+                        autoComplete="email"
                         required
                       />
                     </div>
@@ -774,9 +784,9 @@ export default function App() {
                 )}
               </div>
             </div>
-          </div>
+          </DialogOverlay>
         )}
-      </div>
+      </main>
     );
   }
 
@@ -860,8 +870,8 @@ export default function App() {
           ) : (
             <>
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">Progetti</h2>
-                <span className="text-xs text-slate-400">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600">Progetti</h2>
+                <span className="text-xs text-slate-600">
                   {visibleProjects.length}{projectQuery.trim() ? ` di ${projects.length}` : ''} {projects.length === 1 ? 'computo' : 'computi'}
                 </span>
               </div>
@@ -897,7 +907,7 @@ export default function App() {
                     <Plus size={24} />
                   </div>
                   <span className="text-sm font-semibold">Nuovo Computo</span>
-                  <span className="mt-1 text-xs text-slate-400">Crea un nuovo progetto</span>
+                  <span className="mt-1 text-xs text-slate-600">Crea un nuovo progetto</span>
                 </button>
 
                 {visibleProjects.map(p => {
@@ -908,15 +918,20 @@ export default function App() {
                   return (
                   <div 
                     key={p.id} 
-                    onClick={() => { setSelectedProject(p); setViewState(ViewState.EDITOR); }}
                     className="group relative flex cursor-pointer flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-all hover:border-emerald-200 hover:shadow-md"
                   >
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedProject(p); setViewState(ViewState.EDITOR); }}
+                      aria-label={`Apri il computo ${p.name}`}
+                      className="absolute inset-0 z-10 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                    />
                     <div className="mb-3 flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600"><FolderOpen size={18} /></div>
                         {!isOwner && <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">Condiviso</span>}
                       </div>
-                      <div className="flex items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
+                      <div className="relative z-20 flex items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
                         {canEditProject && (
                             <button 
                                 onClick={(e) => handleDuplicateProject(p, e)} 
@@ -949,7 +964,7 @@ export default function App() {
                     </div>
                     <h3 className="mb-1 truncate text-base font-bold text-slate-900">{p.name}</h3>
                     <p className="mb-4 line-clamp-2 min-h-[2.5rem] text-sm text-slate-500">{p.description || "Nessuna descrizione"}</p>
-                    <div className="mt-auto text-[11px] text-slate-400">Ultima modifica: {new Date(p.lastModified).toLocaleString()}</div>
+                    <div className="mt-auto text-[11px] text-slate-500">Ultima modifica: {new Date(p.lastModified).toLocaleString()}</div>
                   </div>
                   );
                 })}
@@ -959,7 +974,11 @@ export default function App() {
         </main>
 
         {showNewProjectModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="new-project-title">
+          <DialogOverlay
+            onClose={() => setShowNewProjectModal(false)}
+            labelledBy="new-project-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+          >
             <div className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
               <div className="flex items-center justify-between border-b border-slate-200 p-4">
                 <h3 id="new-project-title" className="text-base font-bold text-slate-900">Nuovo Computo</h3>
@@ -980,11 +999,15 @@ export default function App() {
                 </div>
               </form>
             </div>
-          </div>
+          </DialogOverlay>
         )}
 
         {projectToDelete && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="delete-project-title">
+          <DialogOverlay
+            onClose={() => setProjectToDelete(null)}
+            labelledBy="delete-project-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+          >
             <div className="w-full max-w-md overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
               <div className="flex items-center justify-between border-b border-slate-200 p-4">
                 <h3 id="delete-project-title" className="text-base font-bold text-red-600">Elimina Computo</h3>
@@ -998,11 +1021,15 @@ export default function App() {
                 </div>
               </div>
             </div>
-          </div>
+          </DialogOverlay>
         )}
 
         {projectToEdit && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="edit-project-title">
+          <DialogOverlay
+            onClose={() => setProjectToEdit(null)}
+            labelledBy="edit-project-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+          >
             <div className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
               <div className="flex items-center justify-between border-b border-slate-200 p-4">
                 <div className="flex items-center gap-2">
@@ -1026,7 +1053,7 @@ export default function App() {
                 </div>
               </form>
             </div>
-          </div>
+          </DialogOverlay>
         )}
 
         {shareProject && (

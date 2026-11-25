@@ -15,6 +15,10 @@ export const PwaUpdateBanner: React.FC = () => {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
 
     let cancelled = false;
+    let firstCheck = 0;
+    let secondCheck = 0;
+    let cleanupRegistration: (() => void) | undefined;
+
     const onControllerChange = () => {
       if (!cancelled) window.location.reload();
     };
@@ -32,27 +36,36 @@ export const PwaUpdateBanner: React.FC = () => {
         checkWaiting();
         // Il nuovo service worker può passare in "waiting" qualche istante
         // dopo la registrazione: ricontrolla senza dipendere dall'evento.
-        const firstCheck = window.setTimeout(checkWaiting, 1500);
-        const secondCheck = window.setTimeout(checkWaiting, 5000);
+        firstCheck = window.setTimeout(checkWaiting, 1500);
+        secondCheck = window.setTimeout(checkWaiting, 5000);
 
-        registration.addEventListener('updatefound', () => {
+        let removeStateChange: (() => void) | undefined;
+
+        const onUpdateFound = () => {
           const installing = registration.installing;
-          installing?.addEventListener('statechange', () => {
-            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+          const onStateChange = () => {
+            if (installing?.state === 'installed' && navigator.serviceWorker.controller) {
               setWaiting(registration.waiting || installing);
             }
-          });
-        });
+          };
+          removeStateChange?.();
+          installing?.addEventListener('statechange', onStateChange);
+          removeStateChange = () => installing?.removeEventListener('statechange', onStateChange);
+        };
 
-        return () => {
-          window.clearTimeout(firstCheck);
-          window.clearTimeout(secondCheck);
+        registration.addEventListener('updatefound', onUpdateFound);
+        cleanupRegistration = () => {
+          registration.removeEventListener('updatefound', onUpdateFound);
+          removeStateChange?.();
         };
       })
       .catch((error) => console.warn('Service worker non registrato:', error));
 
     return () => {
       cancelled = true;
+      window.clearTimeout(firstCheck);
+      window.clearTimeout(secondCheck);
+      cleanupRegistration?.();
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
     };
   }, []);

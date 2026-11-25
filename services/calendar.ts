@@ -1,4 +1,5 @@
 import { Project } from '../types';
+import { downloadBlob } from './download';
 
 export interface CalendarEvent {
   id: string;
@@ -154,14 +155,7 @@ export function buildIcs(_project: Project, events: CalendarEvent[]): string {
 export function downloadIcs(project: Project, events: CalendarEvent[]): void {
   const content = buildIcs(project, events);
   const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${project.name.replace(/[^\w.-]+/g, '_') || 'scadenze'}.ics`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  downloadBlob(blob, `${project.name.replace(/[^\w.-]+/g, '_') || 'scadenze'}.ics`);
 }
 
 export function googleCalendarUrl(event: CalendarEvent): string {

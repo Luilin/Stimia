@@ -1,6 +1,7 @@
 import { CostItem, Project, WBSNode } from '../types';
 import type { PrintDocumentType } from '../components/print/PrintDocuments';
 import { projectDeadlines } from './calendar';
+import { currency, dateLabel } from './format';
 import pdfMakeUrl from 'pdfmake/build/pdfmake.min.js?url';
 import pdfFontsUrl from 'pdfmake/build/vfs_fonts.js?url';
 
@@ -134,11 +135,6 @@ const resolveStyles = (options: VectorPdfOptions): VectorPdfStyleInput => {
     colors: { ...defaults.colors, ...s.colors },
   };
 };
-
-const currency = (value: number) =>
-  `€ ${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-const dateLabel = (ts?: number) => (ts ? new Date(ts).toLocaleDateString('it-IT') : '—');
 
 const todayLabel = () => new Date().toLocaleDateString('it-IT');
 

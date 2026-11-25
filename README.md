@@ -90,6 +90,12 @@ components/
 services/
   mode.ts                     Selezione modalità locale/Supabase
   auth.ts                     Autenticazione (locale o Supabase)
+  format.ts                   Formattazione condivisa (importi, date, arrotondamenti)
+  html.ts                     Escape HTML per stampe, XML ed email
+  csv.ts                      CSV Excel-compatibile (BOM, punto e virgola, quote)
+  download.ts                 Download Blob con revoca differita dell'URL
+  costCalc.ts                 Calcolo quantità da misure e dimensioni della voce
+  printHtml.ts                Stampa documenti HTML in iframe nascosto
   storage.ts                  Accesso ai progetti (locale o Supabase)
   localProjects.ts            Archivio progetti in IndexedDB
   supabase.ts                 Client Supabase
@@ -176,6 +182,13 @@ location.reload();
   (`updated_at`); i metadati delle versioni evitano di rileggere gli snapshot.
 - In modalità Supabase allegati e prezzari grandi vengono sincronizzati nel
   bucket privato `stimia-files`; IndexedDB resta la cache offline.
+- L'editor carica on-demand pannelli e modali secondari (prezzario, SAL,
+  anteprima di stampa, cantiere, documenti): il bundle iniziale resta leggero
+  e i chunk vengono poi serviti dalla cache del service worker.
+- Il polyfill di `process` è un modulo separato (`process-polyfill.ts`) caricato
+  prima dell'app, così la CSP non richiede `unsafe-inline`.
+- Gli export CSV usano BOM UTF-8, separatore `;` e raddoppio delle virgolette:
+  si aprono correttamente in Excel italiano anche con accenti e testi quotati.
 
 ---
 
@@ -207,13 +220,17 @@ location.reload();
 
 ## Accessibilità
 
-- I modali principali (progetti, team, allegati, strumenti, prezzario) usano
-  `role="dialog"`, `aria-modal`, titoli collegati, etichette associate ai campi
-  e nomi accessibili sui pulsanti icona.
-- `Esc` chiude i modali di team, allegati, strumenti e anteprima allegati.
+- Tutti i modali usano il componente condiviso `components/ui/DialogOverlay.tsx`:
+  `role="dialog"`, `aria-modal`, nome accessibile, chiusura con `Esc`, focus
+  trap e ripristino del focus alla chiusura. I modali annidati funzionano
+  (solo quello in cima risponde a `Esc` e `Tab`).
+- Le card dei computi sono raggiungibili da tastiera (bottone “Apri il
+  computo”), le etichette del login sono associate ai campi e i pulsanti icona
+  hanno un nome accessibile.
 - I toggle usano `aria-pressed`; i messaggi di stato usano `aria-live`.
-- Contrasto e focus da tastiera sono verificati: le schermate principali
-  raggiungono **100** su Lighthouse Accessibility.
+- Il contrasto è verificato con Lighthouse: login, dashboard ed editor
+  raggiungono **100** su Accessibility. Ricontrollare le soglie di contrasto
+  (testo piccolo su sfondo chiaro) quando si aggiungono nuovi temi o colori.
 
 ---
 

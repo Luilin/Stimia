@@ -1,4 +1,5 @@
 import { CostItem, InvoiceSettings, Project, SAL, WBSNode } from '../types';
+import { downloadBlob } from './download';
 
 const xmlEscape = (value: unknown): string =>
   String(value ?? '')
@@ -207,13 +208,6 @@ export function buildFatturaPA(project: Project, salId: string, settings: Invoic
 export function downloadFatturaPA(project: Project, sal: SAL, settings: InvoiceSettings): void {
   const xml = buildFatturaPA(project, sal.id, settings);
   const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
   const progressive = settings.invoiceNumber.replace(/[^A-Za-z0-9]/g, '') || 'fattura';
-  link.href = url;
-  link.download = `IT${settings.vatNumber.replace(/\D/g, '').slice(-11)}_${progressive}.xml`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  downloadBlob(blob, `IT${settings.vatNumber.replace(/\D/g, '').slice(-11)}_${progressive}.xml`);
 }

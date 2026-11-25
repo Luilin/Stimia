@@ -6,6 +6,7 @@ import { RfqPanel } from './siteManagement/RfqPanel';
 import { DeadlinesPanel } from './siteManagement/DeadlinesPanel';
 import { SignaturePanel } from './siteManagement/SignaturePanel';
 import { InvoicePanel } from './siteManagement/InvoicePanel';
+import { DialogOverlay } from './ui/DialogOverlay';
 
 interface Props {
   project: Project;
@@ -29,7 +30,11 @@ export const SiteManagementModal: React.FC<Props> = ({ project, canEdit, canExpo
   const [tab, setTab] = useState<Tab>('suppliers');
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-6">
+    <DialogOverlay
+      onClose={onClose}
+      label="Gestione cantiere"
+      className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-6"
+    >
       <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl">
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-800 bg-slate-900 px-4 py-3 text-white sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -83,6 +88,6 @@ export const SiteManagementModal: React.FC<Props> = ({ project, canEdit, canExpo
           <button onClick={onClose} className="btn btn-neutral">Chiudi</button>
         </div>
       </div>
-    </div>
+    </DialogOverlay>
   );
 };

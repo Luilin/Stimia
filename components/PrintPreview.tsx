@@ -12,6 +12,8 @@ import {
 import { createVectorPdfBlob, downloadVectorPdf } from '../services/vectorPdf';
 import { loadPdfJs } from '../services/pdfjs';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
+import { escapeHtml } from '../services/html';
+import { DialogOverlay } from './ui/DialogOverlay';
 
 // Robust extraction of useReactToPrint hook
 const getReactToPrintHook = () => {
@@ -22,15 +24,6 @@ const getReactToPrintHook = () => {
 }
 
 const useReactToPrintFn = getReactToPrintHook();
-
-const escapeHtml = (value: string) =>
-    String(value ?? '').replace(/[&<>"']/g, char => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;',
-    }[char] as string));
 
 /**
  * Copia nel documento di stampa i CSS già compilati dall'app. In questo modo
@@ -1008,7 +1001,11 @@ export const PrintPreview: React.FC<PrintPreviewProps> = ({
     const totalContractorOffer = calculateContractorOfferTotal(project.rootWBS);
 
     return (
-        <div className="fixed inset-0 bg-gray-900/90 z-[100] flex flex-col">
+        <DialogOverlay
+            onClose={onClose}
+            label="Anteprima di stampa"
+            className="fixed inset-0 bg-gray-900/90 z-[100] flex flex-col"
+        >
               {/* Toolbar */}
               <div className="min-h-14 bg-gray-800 text-white flex flex-wrap items-center justify-between gap-2 px-2 py-2 sm:px-4 shrink-0 shadow-md">
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -1665,6 +1662,6 @@ export const PrintPreview: React.FC<PrintPreviewProps> = ({
                   </div>
                   )}
               </div>
-          </div>
+        </DialogOverlay>
     );
 };

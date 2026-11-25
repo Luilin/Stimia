@@ -8,6 +8,7 @@ import {
   uploadCloudFile,
 } from './cloudFiles';
 import { supabase } from './supabase';
+import { downloadBlob } from './download';
 
 export interface ProjectAttachment {
   id: string;
@@ -214,12 +215,5 @@ export async function deleteProjectAttachments(projectId: string): Promise<void>
 }
 
 export function downloadAttachment(attachment: ProjectAttachment): void {
-  const url = URL.createObjectURL(attachment.blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = attachment.name;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  downloadBlob(attachment.blob, attachment.name);
 }

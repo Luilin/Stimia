@@ -1,6 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { CostItem, PriceAnalysis, PriceAnalysisRow, PriceAnalysisRowType } from '../types';
 import { X, Plus, Trash2, FlaskConical, Printer, Info } from 'lucide-react';
+import { escapeHtml } from '../services/html';
+import { printHtmlDocument } from '../services/printHtml';
+import { currency } from '../services/format';
+import { DialogOverlay } from './ui/DialogOverlay';
 
 interface Props {
   item: CostItem;
@@ -36,18 +40,6 @@ const newRow = (type: PriceAnalysisRowType, uom: string): PriceAnalysisRow => ({
   quantity: 1,
   unitPrice: 0,
 });
-
-const currency = (value: number) =>
-  `€ ${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-const escapeHtml = (value: string) =>
-  value.replace(/[&<>"']/g, char => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  }[char] as string));
 
 export const PriceAnalysisModal: React.FC<Props> = ({ item, canEdit, canExport, onClose, onSave }) => {
   const initial = useMemo(() => {
@@ -195,40 +187,15 @@ export const PriceAnalysisModal: React.FC<Props> = ({ item, canEdit, canExport, 
 </body>
 </html>`;
 
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.right = '0';
-    iframe.style.bottom = '0';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-
-    const frameWindow = iframe.contentWindow;
-    if (!frameWindow) {
-      iframe.remove();
-      window.print();
-      return;
-    }
-
-    frameWindow.document.open();
-    frameWindow.document.write(html);
-    frameWindow.document.close();
-
-    window.setTimeout(() => {
-      try {
-        frameWindow.focus();
-        frameWindow.print();
-      } catch {
-        window.print();
-      }
-    }, 200);
-
-    window.setTimeout(() => iframe.remove(), 60000);
+    printHtmlDocument(html);
   };
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-6">
+    <DialogOverlay
+      onClose={onClose}
+      label={`Analisi prezzo ${item.code}`}
+      className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-6"
+    >
       <div className="flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl">
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-800 bg-slate-900 px-4 py-3 text-white sm:px-6">
@@ -506,6 +473,6 @@ export const PriceAnalysisModal: React.FC<Props> = ({ item, canEdit, canExport, 
           </div>
         </div>
       </div>
-    </div>
+    </DialogOverlay>
   );
 };

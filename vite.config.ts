@@ -39,10 +39,23 @@ export default defineConfig({
   },
   plugins: [react(), cspPlugin],
   build: {
+    // Le uniche chunk sopra i 500 kB sono librerie vendor (xlsx, pdfjs, pdf-lib)
+    // caricate on-demand: alziamo la soglia per non nascondere problemi reali
+    // nell'app, ma senza il rumore di queste tre dipendenze note.
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
-        manualChunks: {
-          react: ['react', 'react-dom'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          const path = id.replace(/\\/g, '/');
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(path)) return 'react';
+          if (path.includes('/@supabase/')) return 'supabase';
+          if (path.includes('/lucide-react/')) return 'icons';
+          if (path.includes('/pdfjs-dist/')) return 'pdfjs';
+          if (path.includes('/pdf-lib/')) return 'pdf-lib';
+          if (path.includes('/pdfmake/')) return 'pdfmake';
+          if (path.includes('/xlsx/')) return 'xlsx';
+          if (path.includes('/jszip/')) return 'jszip';
         },
       },
     },

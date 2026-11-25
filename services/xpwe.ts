@@ -1,4 +1,6 @@
 import { ActiveDimensions, CostItem, Measurement, PriceBook, PriceBookItem, Project, WBSNode } from '../types';
+import { round2 } from './format';
+import { downloadBlob } from './download';
 
 /**
  * Scambio dati in formato XPWE (XML) usato da PriMus e dagli altri software
@@ -41,8 +43,6 @@ const toNumber = (value: unknown, fallback = 0): number => {
 };
 
 const round4 = (value: number) => Math.round(value * 10000) / 10000;
-const round2 = (value: number) => Math.round(value * 100) / 100;
-
 // XPWE/PriMus usa comunemente le forme ASCII per le unità di misura.
 const exportUom = (uom: string): string =>
   String(uom || 'cad')
@@ -631,12 +631,5 @@ export function createPriceBookFromXpwe(
 export function downloadXpwe(project: Project): void {
   const xml = buildXpwe(project);
   const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${project.name.replace(/[^\w.-]+/g, '_') || 'computo'}.xpwe`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  downloadBlob(blob, `${project.name.replace(/[^\w.-]+/g, '_') || 'computo'}.xpwe`);
 }

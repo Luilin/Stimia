@@ -1,6 +1,10 @@
 import React from 'react';
 import { CostItem, Project, WBSNode } from '../types';
 import { X, FileText, BookOpen, Printer, Info } from 'lucide-react';
+import { escapeHtml } from '../services/html';
+import { printHtmlDocument } from '../services/printHtml';
+import { decimal as currency } from '../services/format';
+import { DialogOverlay } from './ui/DialogOverlay';
 
 interface Props {
   project: Project;
@@ -22,50 +26,6 @@ const flattenItems = (root: WBSNode): Entry[] => {
   return out;
 };
 
-const escapeHtml = (value: string) =>
-  value.replace(/[&<>"']/g, char => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  }[char] as string));
-
-const currency = (value: number) =>
-  value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-const printHtmlDocument = (html: string) => {
-  const iframe = document.createElement('iframe');
-  iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
-  iframe.style.border = '0';
-  document.body.appendChild(iframe);
-
-  const frameWindow = iframe.contentWindow;
-  if (!frameWindow) {
-    iframe.remove();
-    window.print();
-    return;
-  }
-
-  frameWindow.document.open();
-  frameWindow.document.write(html);
-  frameWindow.document.close();
-
-  window.setTimeout(() => {
-    try {
-      frameWindow.focus();
-      frameWindow.print();
-    } catch {
-      window.print();
-    }
-  }, 200);
-
-  window.setTimeout(() => iframe.remove(), 60000);
-};
 
 export const DocumentsModal: React.FC<Props> = ({ project, canExport, onClose }) => {
   const entries = flattenItems(project.rootWBS);
@@ -199,7 +159,11 @@ export const DocumentsModal: React.FC<Props> = ({ project, canExport, onClose })
   };
 
   return (
-    <div className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-6">
+    <DialogOverlay
+      onClose={onClose}
+      label="Documenti del computo"
+      className="fixed inset-0 z-[150] flex items-center justify-center bg-slate-900/60 p-2 backdrop-blur-sm sm:p-6"
+    >
       <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-slate-800 bg-slate-900 px-4 py-3 text-white sm:px-6">
           <div className="flex items-center gap-3">
@@ -257,6 +221,6 @@ export const DocumentsModal: React.FC<Props> = ({ project, canExport, onClose })
           <button onClick={onClose} className="btn btn-neutral">Chiudi</button>
         </div>
       </div>
-    </div>
+    </DialogOverlay>
   );
 };
