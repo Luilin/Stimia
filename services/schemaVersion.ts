@@ -33,5 +33,3 @@ export async function checkRemoteSchemaVersion(): Promise<SchemaVersionCheck> {
     return { status: 'error' };
   }
 }
-
-
