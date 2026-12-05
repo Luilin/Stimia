@@ -3,6 +3,7 @@ import { PGlite } from '@electric-sql/pglite';
 
 const granularMigration = fs.readFileSync('supabase/migrations/20261118_granular_permissions.sql', 'utf8');
 const dataSafetyMigration = fs.readFileSync('supabase/migrations/20261119_data_safety.sql', 'utf8');
+const priorityMigration = fs.readFileSync('supabase/migrations/20261205_priority_features.sql', 'utf8');
 const db = new PGlite();
 
 const OWNER_UID = '11111111-1111-1111-1111-111111111111';
@@ -198,6 +199,7 @@ try {
 
   await db.exec(granularMigration);
   await db.exec(dataSafetyMigration);
+  await db.exec(priorityMigration);
 
   await db.exec(`
     insert into public.projects (id, owner_id, owner_email, name, last_modified, payload)
@@ -540,7 +542,7 @@ try {
   // --- Versione schema ----------------------------------------------
   await asMember('writer@test.it');
   const schemaVersion = await db.query("select public.stimia_schema_version() as v");
-  ok('Versione schema leggibile', schemaVersion.rows[0].v === 5, String(schemaVersion.rows[0].v));
+  ok('Versione schema leggibile', schemaVersion.rows[0].v >= 6, String(schemaVersion.rows[0].v));
 
   await asAnon();
   await expectError(
@@ -642,6 +644,60 @@ try {
   for (const row of dataVerification.rows) {
     ok(`Verifica dati: ${row.controllo}`, row.risultato === 'PASS', String(row.risultato));
   }
+
+  // --- Funzioni prioritarie: portale offerte e registro errori --------
+  await superuser();
+  const priorityTables = await db.query(`
+    select table_name
+    from information_schema.tables
+    where table_schema = 'public'
+      and table_name in ('app_errors', 'rfq_invites', 'rfq_offers')
+    order by table_name
+  `);
+  ok('Priorità: tabelle portale e diagnostica presenti', priorityTables.rows.length === 3, JSON.stringify(priorityTables.rows));
+  const priorityFunctions = await db.query(`
+    select proname
+    from pg_proc
+    where pronamespace = 'public'::regnamespace
+      and proname in ('stimia_create_rfq_invite', 'stimia_get_rfq_invite', 'stimia_submit_rfq_offer')
+  `);
+  ok('Priorità: RPC portale presenti', priorityFunctions.rows.length === 3, JSON.stringify(priorityFunctions.rows));
+
+  await db.exec(`
+    update public.projects
+    set payload = jsonb_set(payload, '{rootWBS,items}', '[{"id":"i1","code":"1.01","description":"Voce test","uom":"m","qty":2,"price":10}]'::jsonb)
+    where id = 'p1';
+  `);
+
+  await asOwner();
+  const inviteResult = await db.query("select public.stimia_create_rfq_invite('p1', 'r1', 'Ditta Test', null, 30) as token");
+  const portalToken = inviteResult.rows[0]?.token;
+  ok('Portale: invito creato dal proprietario', Boolean(portalToken), String(portalToken));
+
+  await asAnon();
+  const publicInvite = await db.query('select public.stimia_get_rfq_invite($1) as payload', [portalToken]);
+  const invitePayload = publicInvite.rows[0]?.payload;
+  ok('Portale: invito leggibile senza login', (invitePayload?.items?.length || 0) >= 1, JSON.stringify(invitePayload));
+  const submittedOffer = await db.query(
+    "select public.stimia_submit_rfq_offer($1, '{\"i1\": 12.5}'::jsonb, 'Nota offerta') as result",
+    [portalToken],
+  );
+  ok('Portale: offerta inviata senza login', Boolean(submittedOffer.rows[0]?.result), JSON.stringify(submittedOffer.rows[0]));
+  await superuser();
+  const savedOffer = await db.query("select total, company_name from public.rfq_offers where rfq_id = 'r1'");
+  ok('Portale: offerta salvata con totale', Number(savedOffer.rows[0]?.total) === 12.5, JSON.stringify(savedOffer.rows[0]));
+
+  await asMember('writer@test.it');
+  await expectSuccess(
+    'Diagnostica: utente autenticato inserisce un errore',
+    `insert into public.app_errors(user_id, message, context) values ('${UIDS['writer@test.it']}', 'test', 'unit')`,
+  );
+  await asAnon();
+  await expectError(
+    'Diagnostica: anon non inserisce errori',
+    "insert into public.app_errors(message) values ('anon')",
+    /permission denied|row-level security/i,
+  );
 
   // La verifica deve accorgersi se viene reintrodotta la vecchia policy errata.
   await superuser();

@@ -101,6 +101,14 @@ services/
   supabase.ts                 Client Supabase
   supabaseProjects.ts         CRUD progetti su Postgres + cache e coda offline
   cloudFiles.ts               Storage Supabase per allegati e prezzari
+  mfa.ts                      TOTP, sessioni e sicurezza account
+  priceReview.ts              Confronto prezzi e storico per voce
+  notifications.ts            Scadenze DURC, polizze, RFQ, SAL e cantiere
+  supplierPortal.ts           Inviti tokenizzati e offerte fornitori
+  realtime.ts                 Presenza e aggiornamenti live Supabase
+  audit.ts                    Registro attività del progetto
+  search.ts                   Ricerca globale locale
+  templates.ts                Modelli e librerie prezzari
 supabase/schema.sql           Tabelle, indici, trigger e policy RLS
 supabase/migrations/          Migrazioni incrementali per progetti esistenti
 .github/workflows/deploy.yml  Build e deploy su GitHub Pages
@@ -167,6 +175,29 @@ location.reload();
   icone PWA hanno varianti `maskable` dedicate.
 - L'editor salva automaticamente il progetto circa un secondo dopo ogni modifica,
   accoda i salvataggi per progetto e salva anche alla chiusura della scheda.
+- La dashboard ha **Computi, Modelli, Cestino** e una **Libreria prezzari**
+  condivisibile tramite le normali regole del progetto. I modelli conservano
+  WBS e prezzari ma azzerano SAL, offerte, fornitori e dati di fatturazione.
+- Il **cestino** è un soft delete: il progetto resta recuperabile e allegati e
+  versioni vengono eliminati solo con l'eliminazione definitiva.
+- La **ricerca globale** si apre con `Ctrl+K` / `Cmd+K` e cerca in progetti,
+  voci, prezzari, fornitori e modelli, anche offline.
+- Il **registro attività** conserva gli ultimi 200 eventi significativi nel
+  payload del progetto (creazione, condivisione, SAL, revisione prezzi, cestino).
+- La **revisione prezzi** confronta le voci con i prezzari collegati, applica
+  solo le righe selezionate e registra lo storico prezzi nella singola voce.
+- Il **SAL** supporta ritenuta a garanzia, penali, recupero anticipazione,
+  invio per approvazione, blocco dopo l'approvazione e riepilogo netto in PDF.
+- Il **portale offerte** genera un link tokenizzato per far inserire i prezzi
+  alla ditta senza account; le offerte ricevute si importano nel confronto.
+- Le **notifiche** segnalano DURC, polizze, RFQ, SAL fermi e attività in avvio.
+  Possono essere mostrate come notifiche di sistema o inviate via EmailJS
+  (configurato nel pannello Team; il template deve accettare `{{subject}}` e
+  `{{message}}`).
+- I collaboratori online sono mostrati con Supabase Realtime; gli aggiornamenti
+  remoti non sovrascrivono il lavoro locale ma propongono **Ricarica**.
+- Le categorie con molte voci vengono renderizzate in blocchi da 120 elementi
+  per mantenere fluida l'apertura dei computi grandi.
 - I salvataggi cloud usano `updated_at` come token di concorrenza: se un altro
   utente ha modificato il progetto, il client non sovrascrive nulla e mostra le
   opzioni **Ricarica cloud / Sovrascrivi / Salva copia**.
@@ -196,6 +227,9 @@ location.reload();
 
 - Autenticazione e dati cloud usano Supabase Auth con policy **RLS**; il bucket
   `stimia-files` è privato e accessibile solo ai membri del progetto.
+- L'account può attivare l'**autenticazione a due fattori TOTP** e revocare le
+  altre sessioni. Il portale offerte usa token casuali con scadenza e RPC
+  `security definer` che non espongono il progetto senza token.
 - Le policy distinguono proprietario, editor e viewer. Con le migrazioni
   [`20261118_granular_permissions.sql`](supabase/migrations/20261118_granular_permissions.sql)
   e [`20261119_data_safety.sql`](supabase/migrations/20261119_data_safety.sql)

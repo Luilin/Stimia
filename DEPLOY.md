@@ -37,6 +37,10 @@ Il workflow `.github/workflows/deploy.yml` esegue a ogni push su `main`:
 4. `npm run build`
 5. pubblicazione della cartella `dist` su GitHub Pages
 
+In più, il workflow **Verifica notturna Supabase** esegue ogni notte typecheck,
+test unitari, test SQL e test E2E contro il progetto di staging (se è presente
+il segreto `SUPABASE_SERVICE_ROLE_KEY`).
+
 ### Segreti del repository
 
 In **Settings → Secrets and variables → Actions** aggiungi:

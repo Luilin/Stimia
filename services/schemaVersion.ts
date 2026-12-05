@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 
 /** Versione minima dello schema attesa dal client. */
-export const EXPECTED_SCHEMA_VERSION = 5;
+export const EXPECTED_SCHEMA_VERSION = 6;
 
 export type SchemaVersionCheck =
   | { status: 'ok'; version: number }
@@ -34,12 +34,4 @@ export async function checkRemoteSchemaVersion(): Promise<SchemaVersionCheck> {
   }
 }
 
-/**
- * Lettura semplificata: null se la funzione non esiste o il database non è
- * raggiungibile. Preferire `checkRemoteSchemaVersion` quando serve distinguere
- * i due casi.
- */
-export async function getRemoteSchemaVersion(): Promise<number | null> {
-  const check = await checkRemoteSchemaVersion();
-  return check.status === 'ok' ? check.version : null;
-}
+

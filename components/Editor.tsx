@@ -13,6 +13,8 @@ const TeamManagementModal = React.lazy(() => import('./TeamManagementModal').the
 const OfferComparisonModal = React.lazy(() => import('./OfferComparisonModal').then(module => ({ default: module.OfferComparisonModal })));
 const PriceAnalysisModal = React.lazy(() => import('./PriceAnalysisModal').then(module => ({ default: module.PriceAnalysisModal })));
 const PriceAnalysisListModal = React.lazy(() => import('./PriceAnalysisListModal').then(module => ({ default: module.PriceAnalysisListModal })));
+const PriceReviewModal = React.lazy(() => import('./PriceReviewModal').then(module => ({ default: module.PriceReviewModal })));
+const AuditLogModal = React.lazy(() => import('./AuditLogModal').then(module => ({ default: module.AuditLogModal })));
 const ScheduleModal = React.lazy(() => import('./ScheduleModal').then(module => ({ default: module.ScheduleModal })));
 const DocumentsModal = React.lazy(() => import('./DocumentsModal').then(module => ({ default: module.DocumentsModal })));
 const ToolsModal = React.lazy(() => import('./ToolsModal').then(module => ({ default: module.ToolsModal })));
@@ -26,7 +28,9 @@ import { SYNC_CONFLICT_EVENT } from '../services/syncUtils';
 import { clearSyncConflict, getSyncConflict, subscribeSyncStatus } from '../services/syncStatus';
 import { fetchRemoteProject, forceSaveProject } from '../services/supabaseProjects';
 import { getCurrentUser } from '../services/auth';
-import { Plus, Save, Users, FileSpreadsheet, ArrowLeft, Trash2, FolderOpen, Printer, Pencil, X, Search, AlertTriangle, AlertCircle, GripVertical, Undo, Redo, PanelLeftClose, PanelLeftOpen, ArrowDownAZ, List, CheckCircle2, Calculator, AlignEndVertical, Ruler, BookOpen, ChevronLeft, Hash, Eye, EyeOff, Shield, ShieldCheck, Building2, ChevronDown, ChevronUp, Scale, FlaskConical, BarChart3, FileText, Wrench, Paperclip, Landmark, Briefcase, MoveHorizontal, Menu as MenuIcon } from 'lucide-react';
+import { SUPABASE_MODE } from '../services/mode';
+import { PresenceUser, subscribeProjectPresence, subscribeProjectRow } from '../services/realtime';
+import { Plus, Save, Users, FileSpreadsheet, ArrowLeft, Trash2, FolderOpen, Printer, Pencil, X, Search, AlertTriangle, AlertCircle, GripVertical, Undo, Redo, PanelLeftClose, PanelLeftOpen, ArrowDownAZ, List, CheckCircle2, Calculator, AlignEndVertical, Ruler, BookOpen, ChevronLeft, Hash, Eye, EyeOff, Shield, ShieldCheck, Building2, ChevronDown, ChevronUp, Scale, FlaskConical, BarChart3, FileText, Wrench, Paperclip, Landmark, Briefcase, MoveHorizontal, RefreshCw, History as HistoryIcon, Menu as MenuIcon } from 'lucide-react';
 import { saveProject } from '../services/storage';
 import { itemQuantity, measurementQuantity } from '../services/costCalc';
 
@@ -37,6 +41,8 @@ interface EditorProps {
   isReadOnly?: boolean;
   userRole?: 'owner' | 'editor' | 'viewer' | 'ditta';
   permissions?: EffectivePermissions;
+  initialNodeId?: string;
+  initialItemId?: string;
 }
 
 // Helper to cascade code changes to all descendants
@@ -162,7 +168,7 @@ const findNode = (id: string, nodes: WBSNode[]): WBSNode | null => {
   return null;
 };
 
-export const Editor: React.FC<EditorProps> = ({ project: initialProject, currentUser, onClose, isReadOnly, userRole, permissions }) => {
+export const Editor: React.FC<EditorProps> = ({ project: initialProject, currentUser, onClose, isReadOnly, userRole, permissions, initialNodeId, initialItemId }) => {
   const [project, setProject] = useState<Project>(() => {
       // Fallback for price books from localStorage for migration
       let priceBooks = initialProject.priceBooks;
@@ -187,12 +193,15 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
   const [priceBooks, setPriceBooks] = useState<PriceBook[]>(() => project.priceBooks || []);
   const priceBooksSaveRef = useRef<number | null>(null);
   const projectRef = useRef<Project>(project);
+  const lastLocalSaveRef = useRef(0);
 
   const [history, setHistory] = useState<Project[]>([project]);
   const [historyIndex, setHistoryIndex] = useState(0);
 
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(initialNodeId || null);
   const [saving, setSaving] = useState(false);
+  const [remoteUpdate, setRemoteUpdate] = useState(false);
+  const [presenceUsers, setPresenceUsers] = useState<PresenceUser[]>([]);
   const [syncConflict, setSyncConflict] = useState(false);
   const [resolvingConflict, setResolvingConflict] = useState(false);
   
@@ -267,6 +276,8 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
   const [showOfferComparison, setShowOfferComparison] = useState(false);
   const [priceAnalysisItem, setPriceAnalysisItem] = useState<CostItem | null>(null);
   const [showPriceAnalysisList, setShowPriceAnalysisList] = useState(false);
+  const [showPriceReview, setShowPriceReview] = useState(false);
+  const [showAuditLog, setShowAuditLog] = useState(false);
   const [showSchedule, setShowSchedule] = useState(false);
   const [showDocuments, setShowDocuments] = useState(false);
   const [showTools, setShowTools] = useState(false);
@@ -282,7 +293,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
   const sidebarContainerRef = useRef<HTMLDivElement>(null);
 
   // Selection logic for Cost Items
-  const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
+  const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(
+    () => new Set(initialItemId ? [initialItemId] : []),
+  );
   const [itemSelectionRect, setItemSelectionRect] = useState<{x: number, y: number, w: number, h: number} | null>(null);
   const itemSelectionStartPos = useRef<{x: number, y: number} | null>(null);
   const [isSelectingItems, setIsSelectingItems] = useState(false);
@@ -318,6 +331,7 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
     if (isReadOnly) return;
     const timer = setTimeout(async () => {
       setSaving(true);
+      lastLocalSaveRef.current = Date.now();
       try {
         await saveProject(project);
       } catch (err) {
@@ -378,6 +392,39 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
       window.removeEventListener(SYNC_CONFLICT_EVENT, onConflict);
     };
   }, [project.id]);
+
+  // Aggiornamenti remoti: avvisa senza sovrascrivere modifiche locali.
+  useEffect(() => {
+    if (!SUPABASE_MODE) return;
+    return subscribeProjectRow(project.id, payload => {
+      if (payload.eventType !== 'UPDATE') return;
+      if (Date.now() - lastLocalSaveRef.current < 3000) return;
+      setRemoteUpdate(true);
+    });
+  }, [project.id]);
+
+  // Presenza collaboratori sul progetto.
+  useEffect(() => {
+    if (!SUPABASE_MODE) return;
+    const user = getCurrentUser();
+    if (!user) return;
+    return subscribeProjectPresence(project.id, user, setPresenceUsers);
+  }, [project.id]);
+
+  const handleReloadRemote = async () => {
+    try {
+      const remote = await fetchRemoteProject(project.id);
+      if (!remote) return;
+      setProject(remote);
+      setPriceBooks(remote.priceBooks || []);
+      setHistory([remote]);
+      setHistoryIndex(0);
+      setRemoteUpdate(false);
+      notify('Progetto aggiornato dal cloud.', 'success');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Aggiornamento non riuscito.', 'error');
+    }
+  };
 
   const handleReloadCloud = async () => {
     if (!window.confirm('Ricaricare la versione cloud? Le modifiche locali restano nella cronologia.')) return;
@@ -653,7 +700,8 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
           if (priceBooksSaveRef.current) {
             priceBooksSaveRef.current = null;
           }
-          updateProject({ ...projectRef.current, priceBooks: metadata });
+          const updatedAt = Date.now();
+          updateProject({ ...projectRef.current, priceBooks: metadata.map(book => ({ ...book, updatedAt })) });
         } catch (err) {
           console.error('Errore salvataggio prezzari:', err);
           notify('Errore nel salvataggio del prezzario. Verifica lo spazio disponibile nel browser.', 'error');
@@ -679,6 +727,21 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
     return findNode(selectedNodeId, project.rootWBS.children)
       || (project.rootWBS.id === selectedNodeId ? project.rootWBS : null);
   }, [selectedNodeId, project.rootWBS]);
+
+  useEffect(() => {
+    if (initialNodeId && initialNodeId !== selectedNodeId) {
+      setSelectedNodeId(initialNodeId);
+    }
+  }, [initialNodeId]);
+
+  useEffect(() => {
+    if (!initialItemId) return;
+    const handle = window.setTimeout(() => {
+      const target = itemsListRef.current?.querySelector(`[data-item-id="${initialItemId.replace(/"/g, '')}"]`);
+      target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 350);
+    return () => window.clearTimeout(handle);
+  }, [initialItemId, selectedNodeId]);
   
   // WBS Selection Handler supporting multiple select via state update
   const handleSelectNode = (node: WBSNode, multi: boolean = false) => {
@@ -703,6 +766,13 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
       if (isMobile && !multi) setSidebarOpen(false);
   };
 
+  const ITEM_PAGE_SIZE = 120;
+  const [visibleItemCount, setVisibleItemCount] = useState(ITEM_PAGE_SIZE);
+
+  useEffect(() => {
+    setVisibleItemCount(ITEM_PAGE_SIZE);
+  }, [selectedNodeId, filterText]);
+
   const filteredItems = useMemo(() => selectedNode
     ? selectedNode.items.filter(item => {
         if (!filterText.trim()) return true;
@@ -718,6 +788,11 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
             return false;
         });
     }) : [], [selectedNode, filterText]);
+
+  const visibleItems = useMemo(
+    () => filteredItems.slice(0, visibleItemCount),
+    [filteredItems, visibleItemCount],
+  );
 
   const updateNodeInTree = (root: WBSNode, updatedNode: WBSNode): WBSNode => {
     if (root.id === updatedNode.id) return updatedNode;
@@ -1609,6 +1684,13 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
       title: 'Computo e documenti',
       items: [
         {
+          id: 'price-review',
+          label: 'Revisione prezzi',
+          description: 'Confronta le voci con i prezzari e registra lo storico',
+          icon: <RefreshCw size={16} />,
+          onClick: () => setShowPriceReview(true),
+        },
+        {
           id: 'price-analysis',
           label: 'Analisi Prezzi (EPU)',
           description: 'Elenco analisi e voci mancanti',
@@ -1662,6 +1744,13 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
           description: 'Documenti e cartella cloud',
           icon: <Paperclip size={16} />,
           onClick: () => setShowAttachments(true),
+        },
+        {
+          id: 'audit-log',
+          label: 'Registro attività',
+          description: 'Chi ha fatto cosa e quando',
+          icon: <HistoryIcon size={16} />,
+          onClick: () => setShowAuditLog(true),
         },
         {
           id: 'members',
@@ -1827,6 +1916,22 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
       )}
        <datalist id="uoms">{customUoms.map(u => <option key={u} value={u} />)}</datalist>
 
+      {remoteUpdate && (
+        <div className="border-b border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 no-print">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span><b>Aggiornamento disponibile.</b> Un altro utente ha modificato questo computo.</span>
+            <div className="flex gap-2">
+              <button onClick={handleReloadRemote} className="rounded-md border border-sky-300 bg-white px-2.5 py-1 font-semibold text-sky-800 hover:bg-sky-100">
+                Ricarica
+              </button>
+              <button onClick={() => setRemoteUpdate(false)} className="rounded-md px-2.5 py-1 font-semibold text-sky-700 hover:bg-sky-100">
+                Ignora
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Main Header */}
       <div className="shrink-0 border-b border-slate-200 bg-white no-print z-20 shadow-sm">
         <div className="flex h-14 items-center gap-2 px-3 sm:px-4">
@@ -1855,6 +1960,21 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
             <div className="hidden items-center gap-2 truncate text-[11px] text-slate-500 sm:flex">
               <span className="truncate">Utente: {currentUser}</span>
               {!isReadOnly && saving && <span className="flex shrink-0 items-center gap-1 text-emerald-700"><Save size={10} /> Salvataggio...</span>}
+              {presenceUsers.length > 1 && (
+                <span
+                  className="flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700"
+                  title={presenceUsers.map(user => user.displayName).join(', ')}
+                >
+                  <span className="flex -space-x-1">
+                    {presenceUsers.slice(0, 3).map(user => (
+                      <span key={user.uid} className="flex h-4 w-4 items-center justify-center rounded-full border border-white bg-emerald-600 text-[8px] font-bold text-white">
+                        {(user.displayName || '?').slice(0, 1).toUpperCase()}
+                      </span>
+                    ))}
+                  </span>
+                  {presenceUsers.length} online
+                </span>
+              )}
             </div>
           </div>
 
@@ -2155,7 +2275,7 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
                       </div>
                   ) : (
                     <div className="space-y-1 mt-2">
-                        {filteredItems.map((item, index) => {
+                        {visibleItems.map((item, index) => {
                            const isDragOver = dragOverItemIndex === index;
                            const isDuplicate = duplicateItemCodes.includes(item.code.trim());
                            const isSelected = selectedItemIds.has(item.id);
@@ -2164,7 +2284,8 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
                            const salQty = editorMode === 'SAL' ? getSalQty(item.id) : 0;
                            const salAmount = salQty * item.price;
                            const inSal = editorMode === 'SAL' && salQty > 0;
-                           const isSalClosed = editorMode === 'SAL' && activeSal?.status === 'CLOSED';
+                           const isSalClosed = editorMode === 'SAL'
+                             && (activeSal?.status === 'CLOSED' || activeSal?.approvalStatus === 'submitted');
                            
                            const prevSalInfo = editorMode === 'SAL' ? getPreviousSalInfo(item.id) : { qty: 0, code: '-' };
                            const cumulativeQty = (editorMode === 'SAL' ? prevSalInfo.qty : 0) + salQty;
@@ -3026,6 +3147,19 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
                         })}
                     </div>
                   )}
+                  {filteredItems.length > visibleItems.length && (
+                    <div className="mt-3 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setVisibleItemCount(count => count + ITEM_PAGE_SIZE)}
+                        className="btn btn-neutral"
+                      >
+                        Mostra altre {Math.min(ITEM_PAGE_SIZE, filteredItems.length - visibleItems.length)} voci
+                        <span className="ml-1 text-[10px] text-slate-400">({visibleItems.length}/{filteredItems.length})</span>
+                      </button>
+                    </div>
+                  )}
+
                   {/* Total Footer Sticky */}
                   <div className="z-10 mt-2 flex items-center justify-between gap-3 border-t bg-white p-2 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] lg:sticky lg:bottom-0 lg:mt-4 lg:p-4">
                       <div className="flex flex-col">
@@ -3083,6 +3217,9 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
                 onSetSelectedSals={setSelectedSalIds}
                 onUpdateProject={canEditSAL ? updateProject : () => { notify('Non hai i permessi per modificare i SAL.', 'warning'); }} 
                 onSetActiveSal={setActiveSalId} 
+                canEditSal={canEditSAL}
+                canApproveSal={userRole === 'owner' || canManageMembers}
+                currentUserEmail={currentUser}
               />
             </React.Suspense>
         )}
@@ -3303,6 +3440,25 @@ export const Editor: React.FC<EditorProps> = ({ project: initialProject, current
           canExport={canExport}
           onUpdateProject={(updated) => updateProject(updated)}
           onClose={() => setShowSchedule(false)}
+        />
+      )}
+
+      {showPriceReview && (
+        <PriceReviewModal
+          project={project}
+          currentUser={currentUser}
+          onClose={() => setShowPriceReview(false)}
+          onApply={(updated) => {
+            updateProject(updated);
+            notify('Prezzi aggiornati e storico registrato nelle voci.', 'success');
+          }}
+        />
+      )}
+
+      {showAuditLog && (
+        <AuditLogModal
+          project={project}
+          onClose={() => setShowAuditLog(false)}
         />
       )}
 

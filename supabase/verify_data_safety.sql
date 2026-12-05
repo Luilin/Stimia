@@ -147,8 +147,8 @@ with checks(controllo, esito) as (
 
   union all
   select
-    'Versione schema >= 5',
-    public.stimia_schema_version() >= 5
+    'Versione schema >= 6',
+    public.stimia_schema_version() >= 6
 )
 select controllo, case when esito then 'PASS' else 'FAIL' end as risultato
 from checks

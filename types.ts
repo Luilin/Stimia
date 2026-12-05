@@ -37,6 +37,15 @@ export interface PriceAnalysis {
   updatedAt?: number;
 }
 
+export interface PriceHistoryEntry {
+  at: number;
+  oldPrice: number;
+  newPrice: number;
+  source: 'price-review' | 'price-book' | 'manual';
+  actorEmail?: string;
+  note?: string;
+}
+
 export interface CostItem {
   id: string;
   code: string; // Analysis code (e.g., A.01.05)
@@ -64,6 +73,8 @@ export interface CostItem {
   sourceBookId?: string;
   sourceCode?: string;
   sourceColor?: string; // Color of the source category
+  /** Storico dei prezzi applicati alla voce (revisione prezzi). */
+  priceHistory?: PriceHistoryEntry[];
 
   // Material & Labor breakdown fields
   materialPrice?: number;        // Prezzo unitario base materiali
@@ -111,6 +122,8 @@ export interface PriceBook {
   itemCount?: number;
   /** Percorso nello Storage Supabase, per sincronizzare il prezzario tra dispositivi. */
   cloudPath?: string;
+  /** Ultima modifica del prezzario (per la revisione prezzi). */
+  updatedAt?: number;
 }
 
 export interface WBSNode {
@@ -127,6 +140,8 @@ export interface SALRow {
   qty: number; // Accounting quantity (cumulative)
 }
 
+export type SALApprovalStatus = 'draft' | 'submitted' | 'approved';
+
 export interface SAL {
   id: string;
   code: string; // e.g. "SAL 1"
@@ -136,6 +151,17 @@ export interface SAL {
   status: 'OPEN' | 'CLOSED';
   rows: SALRow[];
   notes?: string;
+  /** Flusso di approvazione: bozza, inviato al committente, approvato. */
+  approvalStatus?: SALApprovalStatus;
+  submittedAt?: number;
+  approvedAt?: number;
+  approvedBy?: string;
+  /** Ritenuta a garanzia, in percentuale sull'importo del SAL. */
+  retentionPercent?: number;
+  /** Penali e detrazioni in euro. */
+  penalties?: number;
+  /** Recupero anticipazione in euro. */
+  advanceRecovery?: number;
 }
 
 export type RoleType = 'admin' | 'geometra' | 'tecnico' | 'computista' | 'contabile' | 'ditta' | 'viewer' | 'custom';
@@ -314,6 +340,35 @@ export interface ContractorOffer {
   items: Record<string, OfferItemPrice>; // chiave: CostItem.id
 }
 
+export type ProjectKind = 'project' | 'template' | 'priceBookLibrary';
+
+export interface AuditEvent {
+  id: string;
+  at: number;
+  actorEmail: string;
+  action: string;
+  details?: string;
+}
+
+export type NotificationKind =
+  | 'durc'
+  | 'policy'
+  | 'rfq'
+  | 'sal'
+  | 'schedule'
+  | 'variant';
+
+export interface ProjectNotification {
+  id: string;
+  projectId: string;
+  projectName: string;
+  kind: NotificationKind;
+  severity: 'info' | 'warning' | 'danger';
+  title: string;
+  detail: string;
+  dueAt?: number;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -322,6 +377,12 @@ export interface Project {
   createdBy: string;
   userId?: string; // ID of the user in Supabase Auth
   rootWBS: WBSNode; // The root node of the tree
+  /** 'project' è un computo normale; gli altri tipi sono archivi speciali nascosti. */
+  kind?: ProjectKind;
+  /** Soft delete: il progetto resta recuperabile nel cestino. */
+  deletedAt?: number;
+  /** Registro attività leggero, sincronizzato insieme al progetto. */
+  auditTrail?: AuditEvent[];
   sals?: SAL[]; // List of Progress Payments
   collaborators?: Record<string, 'editor' | 'viewer' | 'ditta'>; // email -> role
   memberPermissions?: Record<string, MemberPermission>; // email -> MemberPermission details
@@ -339,6 +400,49 @@ export interface Project {
   suppliers?: Supplier[]; // Fornitori e subappaltatori
   signatures?: SignatureRecord[]; // Firme elettroniche e impronte documenti
   invoiceSettings?: InvoiceSettings; // Dati per la fatturazione elettronica
+}
+
+/** Offerta inviata da un fornitore tramite link pubblico. */
+export interface RfqOffer {
+  id: string;
+  inviteId: string;
+  rfqId: string;
+  companyName: string;
+  notes?: string;
+  total: number;
+  prices: Record<string, number>;
+  submittedAt: number;
+}
+
+/** Dati pubblici di un invito per l'inserimento offerta. */
+export interface RfqInvitePayload {
+  token: string;
+  projectId: string;
+  projectName: string;
+  rfqId: string;
+  companyName: string;
+  deadline?: number;
+  expiresAt?: number;
+  items: Array<{
+    id: string;
+    code: string;
+    description: string;
+    uom: string;
+    qty: number;
+  }>;
+  existingOffer?: RfqOffer | null;
+}
+
+export interface GlobalSearchResult {
+  id: string;
+  type: 'project' | 'item' | 'template' | 'supplier' | 'price';
+  projectId: string;
+  projectName: string;
+  nodeId?: string;
+  itemId?: string;
+  title: string;
+  subtitle: string;
+  code?: string;
 }
 
 export enum ViewState {

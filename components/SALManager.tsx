@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { Project, SAL, WBSNode } from '../types';
-import { Plus, Trash2, Calendar, Lock, Unlock, FileText, Hash, Info, CheckSquare, Square } from 'lucide-react';
+import { Plus, Trash2, Calendar, Lock, Unlock, FileText, Hash, Info, CheckSquare, Square, Send, Check, RotateCcw } from 'lucide-react';
+import { appendAuditEvent } from '../services/audit';
 
 interface SALManagerProps {
     project: Project;
@@ -9,6 +10,9 @@ interface SALManagerProps {
     onSetSelectedSals: (ids: Set<string>) => void;
     onUpdateProject: (updatedProject: Project) => void;
     onSetActiveSal: (salId: string | null) => void;
+    canEditSal?: boolean;
+    canApproveSal?: boolean;
+    currentUserEmail?: string;
 }
 
 // Helper to calculate total project amount for percentage
@@ -44,7 +48,10 @@ export const SALManager: React.FC<SALManagerProps> = ({
     selectedSalIds,
     onSetSelectedSals,
     onUpdateProject, 
-    onSetActiveSal 
+    onSetActiveSal,
+    canEditSal = true,
+    canApproveSal = false,
+    currentUserEmail = '',
 }) => {
     const [width, setWidth] = useState(320);
     const [isResizing, setIsResizing] = useState(false);
@@ -83,6 +90,10 @@ export const SALManager: React.FC<SALManagerProps> = ({
             description: '',
             date: Date.now(),
             status: 'OPEN',
+            approvalStatus: 'draft',
+            retentionPercent: 0,
+            penalties: 0,
+            advanceRecovery: 0,
             rows: []
         };
         
@@ -103,11 +114,58 @@ export const SALManager: React.FC<SALManagerProps> = ({
         onUpdateProject({ ...project, sals: newSals });
     };
 
-    const toggleSalStatus = (sal: SAL, e: React.MouseEvent) => {
+    const updateSalWithAudit = (sal: SAL, updates: Partial<SAL>, action: string, details: string) => {
+        if (!project.sals) return;
+        const sals = project.sals.map(item => item.id === sal.id ? { ...item, ...updates } : item);
+        onUpdateProject(appendAuditEvent(
+            { ...project, sals },
+            currentUserEmail || 'sistema',
+            action,
+            details,
+        ));
+    };
+
+    const handleSubmitSal = (sal: SAL, e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
-        const newStatus = sal.status === 'CLOSED' ? 'OPEN' : 'CLOSED';
-        handleUpdateSalDetails(sal.id, { status: newStatus });
+        if (!canEditSal) return;
+        updateSalWithAudit(sal, {
+            approvalStatus: 'submitted',
+            submittedAt: Date.now(),
+            status: 'OPEN',
+        }, 'sal.submitted', `${sal.code} inviato per approvazione`);
+    };
+
+    const handleApproveSal = (sal: SAL, e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!canApproveSal) return;
+        updateSalWithAudit(sal, {
+            approvalStatus: 'approved',
+            approvedAt: Date.now(),
+            approvedBy: currentUserEmail,
+            status: 'CLOSED',
+        }, 'sal.approved', `${sal.code} approvato`);
+    };
+
+    const handleReopenSal = (sal: SAL, e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!canApproveSal) return;
+        updateSalWithAudit(sal, {
+            approvalStatus: 'draft',
+            status: 'OPEN',
+            approvedAt: undefined,
+            approvedBy: undefined,
+            submittedAt: undefined,
+        }, 'sal.reopened', `${sal.code} riaperto`);
+    };
+
+    const financials = (sal: SAL, amount: number, previousAmount: number) => {
+        const payment = Math.max(0, amount - previousAmount);
+        const retention = payment * (sal.retentionPercent || 0) / 100;
+        const net = payment - retention - (sal.penalties || 0) - (sal.advanceRecovery || 0);
+        return { retention, net, payment };
     };
 
     const handleDeleteSAL = (salId: string, e: React.MouseEvent) => {
@@ -232,7 +290,8 @@ export const SALManager: React.FC<SALManagerProps> = ({
                 <button 
                     type="button"
                     onClick={handleCreateSAL} 
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-lg shadow-sm text-sm font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                    disabled={!canEditSal}
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-lg shadow-sm text-sm font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
                 >
                     <Plus size={18} /> Nuovo SAL
                 </button>
@@ -251,9 +310,23 @@ export const SALManager: React.FC<SALManagerProps> = ({
                     const isActive = sal.id === activeSalId;
                     const isSelected = selectedSalIds.has(sal.id);
                     const isClosed = sal.status === 'CLOSED';
+                    const isSubmitted = sal.approvalStatus === 'submitted';
+                    const isApproved = sal.approvalStatus === 'approved' || (isClosed && !sal.approvalStatus);
+                    const isLocked = isClosed || isSubmitted;
+                    const editable = isActive && !isLocked && canEditSal;
                     
                     const currentAmount = calculateSalTotal(sal, project.rootWBS);
+                    const previousAmount = (project.sals || [])
+                        .filter(item => item.id !== sal.id && item.date < sal.date)
+                        .reduce((sum, item) => sum + calculateSalTotal(item, project.rootWBS), 0);
                     const percent = projectTotalAmount > 0 ? (currentAmount / projectTotalAmount) * 100 : 0;
+                    const { retention, net } = financials(sal, currentAmount, previousAmount);
+                    const statusLabel = isApproved ? 'Approvato' : isSubmitted ? 'Inviato' : 'Bozza';
+                    const statusClass = isApproved
+                        ? 'bg-slate-100 text-slate-600 border-slate-300'
+                        : isSubmitted
+                            ? 'bg-amber-100 text-amber-700 border-amber-300'
+                            : 'bg-emerald-100 text-emerald-700 border-emerald-300';
 
                     return (
                         <div 
@@ -286,37 +359,69 @@ export const SALManager: React.FC<SALManagerProps> = ({
                                     <div className={`text-[10px] font-black px-2 py-0.5 rounded border uppercase tracking-tighter ${isActive ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                                        {sal.code || `SAL`}
                                     </div>
+                                    <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest flex items-center gap-1 border ${statusClass}`}>
+                                        {isLocked ? <Lock size={10} /> : <Unlock size={10} />}
+                                        {statusLabel}
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-0.5">
+                                    {!isLocked && canEditSal && (
+                                        <button
+                                            type="button"
+                                            onClick={(e) => handleSubmitSal(sal, e)}
+                                            className="rounded-lg px-2 py-1 text-[10px] font-bold text-emerald-700 hover:bg-emerald-50"
+                                            title="Invia il SAL per approvazione"
+                                        >
+                                            <Send size={13} className="mr-0.5 inline" /> Invia
+                                        </button>
+                                    )}
+                                    {isSubmitted && canApproveSal && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => handleApproveSal(sal, e)}
+                                                className="rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-emerald-700"
+                                                title="Approva il SAL"
+                                            >
+                                                <Check size={13} className="mr-0.5 inline" /> Approva
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={(e) => handleReopenSal(sal, e)}
+                                                className="rounded-lg px-2 py-1 text-[10px] font-bold text-amber-700 hover:bg-amber-50"
+                                                title="Rimanda in bozza"
+                                            >
+                                                Rifiuta
+                                            </button>
+                                        </>
+                                    )}
+                                    {isApproved && canApproveSal && (
+                                        <button
+                                            type="button"
+                                            onClick={(e) => handleReopenSal(sal, e)}
+                                            className="rounded-lg px-2 py-1 text-[10px] font-bold text-slate-600 hover:bg-slate-100"
+                                            title="Riapri il SAL"
+                                        >
+                                            <RotateCcw size={13} className="mr-0.5 inline" /> Riapri
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
-                                        onClick={(e) => toggleSalStatus(sal, e)}
-                                        className={`
-                                            px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest flex items-center gap-1 border transition-colors
-                                            ${isClosed 
-                                                ? 'bg-slate-100 text-slate-500 border-slate-300 hover:bg-slate-200' 
-                                                : 'bg-emerald-100 text-emerald-700 border-emerald-300 hover:bg-emerald-200'
-                                            }
-                                        `}
-                                        title={isClosed ? "Riapri SAL" : "Chiudi SAL"}
+                                        onClick={(e) => handleDeleteSAL(sal.id, e)}
+                                        disabled={isApproved}
+                                        className="p-1.5 text-gray-300 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all active:scale-90 disabled:opacity-30"
+                                        title={isApproved ? 'SAL approvato: riapri per eliminare' : 'Elimina SAL'}
                                     >
-                                        {isClosed ? <Lock size={10} /> : <Unlock size={10} />}
-                                        {isClosed ? 'Chiuso' : 'Aperto'}
+                                        <Trash2 size={16} />
                                     </button>
                                 </div>
-                                <button 
-                                    type="button"
-                                    onClick={(e) => handleDeleteSAL(sal.id, e)}
-                                    className="p-1.5 text-gray-300 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all active:scale-90"
-                                    title="Elimina permanentemente"
-                                >
-                                    <Trash2 size={16} />
-                                </button>
                             </div>
 
                             {/* Editable Fields */}
                             <div className="space-y-2 mb-3">
                                 <div className="flex items-center gap-2">
                                     <Hash size={12} className="text-gray-400 shrink-0" />
-                                    {isActive ? (
+                                    {editable ? (
                                         <input 
                                             type="text" 
                                             value={sal.code || ''} 
@@ -332,7 +437,7 @@ export const SALManager: React.FC<SALManagerProps> = ({
                                 
                                 <div className="flex items-center gap-2">
                                     <FileText size={12} className="text-gray-400 shrink-0" />
-                                    {isActive ? (
+                                    {editable ? (
                                         <input 
                                             type="text" 
                                             value={sal.name} 
@@ -348,7 +453,7 @@ export const SALManager: React.FC<SALManagerProps> = ({
 
                                 <div className="flex items-center gap-2">
                                     <Calendar size={12} className="text-gray-400 shrink-0" />
-                                    {isActive ? (
+                                    {editable ? (
                                         <input 
                                             type="date"
                                             value={new Date(sal.date).toISOString().split('T')[0]}
@@ -361,6 +466,51 @@ export const SALManager: React.FC<SALManagerProps> = ({
                                     )}
                                 </div>
                             </div>
+
+                            {isActive && (
+                                <div className="mt-2 grid grid-cols-3 gap-1.5">
+                                    <label className="text-[9px] font-bold uppercase tracking-wide text-slate-500">
+                                        Ritenuta %
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            max={100}
+                                            step="0.1"
+                                            value={sal.retentionPercent ?? 0}
+                                            disabled={!editable}
+                                            onChange={(e) => handleUpdateSalDetails(sal.id, { retentionPercent: parseFloat(e.target.value) || 0 })}
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="field mt-0.5 h-8 px-1.5 text-right text-xs"
+                                        />
+                                    </label>
+                                    <label className="text-[9px] font-bold uppercase tracking-wide text-slate-500">
+                                        Penali €
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            step="0.01"
+                                            value={sal.penalties ?? 0}
+                                            disabled={!editable}
+                                            onChange={(e) => handleUpdateSalDetails(sal.id, { penalties: parseFloat(e.target.value) || 0 })}
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="field mt-0.5 h-8 px-1.5 text-right text-xs"
+                                        />
+                                    </label>
+                                    <label className="text-[9px] font-bold uppercase tracking-wide text-slate-500">
+                                        Anticip. €
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            step="0.01"
+                                            value={sal.advanceRecovery ?? 0}
+                                            disabled={!editable}
+                                            onChange={(e) => handleUpdateSalDetails(sal.id, { advanceRecovery: parseFloat(e.target.value) || 0 })}
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="field mt-0.5 h-8 px-1.5 text-right text-xs"
+                                        />
+                                    </label>
+                                </div>
+                            )}
 
                             {/* Progress Bar & Amount */}
                             <div className="border border-slate-200 bg-slate-50 rounded-lg p-2.5 mt-2 transition-colors">
@@ -377,6 +527,20 @@ export const SALManager: React.FC<SALManagerProps> = ({
                                 <div className="text-right text-[11px] font-black text-gray-950 tabular-nums">
                                     € {currentAmount.toLocaleString('it-IT', {minimumFractionDigits: 2})}
                                 </div>
+                                {(retention > 0 || (sal.penalties || 0) > 0 || (sal.advanceRecovery || 0) > 0) && (
+                                    <div className="mt-1.5 space-y-0.5 border-t border-slate-200 pt-1.5 text-[10px] text-slate-500">
+                                        {retention > 0 && (
+                                            <div className="flex justify-between"><span>Ritenuta</span><span className="tabular-nums">− € {retention.toLocaleString('it-IT', { minimumFractionDigits: 2 })}</span></div>
+                                        )}
+                                        {(sal.penalties || 0) > 0 && (
+                                            <div className="flex justify-between"><span>Penali</span><span className="tabular-nums">− € {(sal.penalties || 0).toLocaleString('it-IT', { minimumFractionDigits: 2 })}</span></div>
+                                        )}
+                                        {(sal.advanceRecovery || 0) > 0 && (
+                                            <div className="flex justify-between"><span>Anticipazione</span><span className="tabular-nums">− € {(sal.advanceRecovery || 0).toLocaleString('it-IT', { minimumFractionDigits: 2 })}</span></div>
+                                        )}
+                                        <div className="flex justify-between font-bold text-emerald-700"><span>Netto SAL</span><span className="tabular-nums">€ {net.toLocaleString('it-IT', { minimumFractionDigits: 2 })}</span></div>
+                                    </div>
+                                )}
                             </div>
 
                             {isActive && (

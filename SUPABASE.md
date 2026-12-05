@@ -24,6 +24,12 @@ servizio esterno raggiunto via HTTPS, protetto da login e Row Level Security.
 - **Offline**: IndexedDB resta la cache locale. Ogni modifica viene salvata subito
   in locale e inviata a Supabase; se sei offline finisce in una coda persistente
   (`syncQueue`) e viene inviata al ritorno della connessione.
+- **Portale offerte**: un link tokenizzato (`rfq_invites`) consente alla ditta
+  di inserire i prezzi senza account; `rfq_offers` conserva l'offerta e il
+  progetto la importa nel confronto. I token scadono e non espongono il progetto
+  senza il link.
+- **Diagnostica**: gli errori non gestiti vengono salvati in locale e, se
+  autenticati, in `app_errors` (ogni utente vede solo i propri).
 
 ## Migrazioni
 
@@ -55,12 +61,21 @@ esistente esegui la migrazione più recente dal **SQL Editor**:
   versioni, versione schema leggibile dall'app e permesso ditta
   `can_edit_offer` con RPC `save_project_offer` (la ditta modifica solo
   l'offerta, non il computo base).
+- [`20261205_priority_features.sql`](supabase/migrations/20261205_priority_features.sql)
+  — portale offerte tokenizzato (`rfq_invites`, `rfq_offers`), registro errori
+  (`app_errors`), RPC `stimia_create_rfq_invite`, `stimia_get_rfq_invite` e
+  `stimia_submit_rfq_offer`, versione schema 6.
 
 Se il SQL Editor tronca un incollaggio lungo, usa i blocchi già divisi in
 [`supabase/sql-editor/`](supabase/sql-editor/README.md): vanno eseguiti in
 ordine da `01` a `05`.
 
 `supabase/schema.sql` contiene già tutto per le installazioni nuove.
+
+> Dopo l'aggiornamento del client applica `20261205_priority_features.sql` per
+> attivare portale offerte e registro errori cloud. Fino ad allora il portale
+> mostra un errore esplicativo e la diagnostica resta solo locale. La dashboard
+> segnala la versione schema 6 mancante.
 
 ## Verifica
 

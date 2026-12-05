@@ -661,9 +661,16 @@ const computoContent = (options: VectorPdfOptions): any[] => {
         { width: 'auto', text: currency(total), bold: true, fontSize: pxToPt(s.sizes.total), color: s.colors.total },
       ],
     });
-    if (isSal) {
+    if (isSal && sal) {
       const projectTotal = collectItems(project.rootWBS).reduce((sum, item) => sum + (item.amount || 0), 0);
+      const previousTotal = collectItems(project.rootWBS).reduce((sum, item) => sum + previousSalQty(item.id) * item.price, 0);
+      const payment = Math.max(0, total - previousTotal);
       const percent = projectTotal > 0 ? (total / projectTotal) * 100 : 0;
+      const retention = payment * (sal.retentionPercent || 0) / 100;
+      const penalties = sal.penalties || 0;
+      const advanceRecovery = sal.advanceRecovery || 0;
+      const net = payment - retention - penalties - advanceRecovery;
+
       content.push({
         text: `Percentuale avanzamento: ${percent.toFixed(2)}%`,
         fontSize: pxToPt(s.sizes.meta),
@@ -671,6 +678,22 @@ const computoContent = (options: VectorPdfOptions): any[] => {
         bold: true,
         margin: [0, 2, 0, 0],
       });
+
+      if (retention > 0 || penalties > 0 || advanceRecovery > 0) {
+        content.push({
+          margin: [0, 4, 0, 0],
+          table: {
+            widths: ['*', 'auto'],
+            body: [
+              ...(retention > 0 ? [[{ text: `Ritenuta a garanzia (${sal.retentionPercent || 0}%)`, fontSize: pxToPt(s.sizes.meta), color: '#475569' }, { text: `- ${currency(retention)}`, fontSize: pxToPt(s.sizes.meta), color: '#475569', alignment: 'right' }]] : []),
+              ...(penalties > 0 ? [[{ text: 'Penali e detrazioni', fontSize: pxToPt(s.sizes.meta), color: '#475569' }, { text: `- ${currency(penalties)}`, fontSize: pxToPt(s.sizes.meta), color: '#475569', alignment: 'right' }]] : []),
+              ...(advanceRecovery > 0 ? [[{ text: 'Recupero anticipazione', fontSize: pxToPt(s.sizes.meta), color: '#475569' }, { text: `- ${currency(advanceRecovery)}`, fontSize: pxToPt(s.sizes.meta), color: '#475569', alignment: 'right' }]] : []),
+              [{ text: 'NETTO SAL', fontSize: pxToPt(s.sizes.meta), bold: true, color: '#047857' }, { text: currency(net), fontSize: pxToPt(s.sizes.meta), bold: true, color: '#047857', alignment: 'right' }],
+            ],
+          },
+          layout: 'noBorders',
+        });
+      }
     }
   }
 

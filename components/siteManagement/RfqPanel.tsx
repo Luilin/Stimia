@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
-import { Project, RfqRequest } from '../../types';
-import { Mail, Send, Trash2, Pencil, Save, Download, Copy, Clock, AlertTriangle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Project, RfqOffer, RfqRequest } from '../../types';
+import { Mail, Send, Trash2, Pencil, Save, Download, Copy, Clock, AlertTriangle, Link2, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { buildRfqEmail, downloadRfqEml, rfqMailto } from '../../services/rfq';
+import { addOfferToProject, createRfqInvite, listRfqOffers, offerToContractorOffer } from '../../services/supplierPortal';
+import { SUPABASE_MODE } from '../../services/mode';
+import { currency } from '../../services/format';
 import { dateLabel, makeId, parseDateInput, toDateInput } from './shared';
 
 interface Props {
@@ -38,8 +41,49 @@ export const RfqPanel: React.FC<Props> = ({ project, canEdit, canExport, onUpdat
   const requests = project.rfqRequests || [];
   const [form, setForm] = useState(defaultForm);
   const [message, setMessage] = useState<string | null>(null);
+  const [offers, setOffers] = useState<RfqOffer[]>([]);
+  const [portalBusy, setPortalBusy] = useState<string | null>(null);
 
   const reset = () => setForm(defaultForm());
+
+  const refreshOffers = async () => {
+    if (!SUPABASE_MODE) return;
+    setOffers(await listRfqOffers(project.id));
+  };
+
+  useEffect(() => {
+    void refreshOffers();
+  }, [project.id]);
+
+  const createOfferLink = async (request: RfqRequest) => {
+    setPortalBusy(request.id);
+    try {
+      const { url } = await createRfqInvite(project.id, request.id, request.companyName, request.email, 30);
+      try {
+        await navigator.clipboard.writeText(url);
+        setMessage('Link offerta copiato negli appunti. Invialo alla ditta.');
+      } catch {
+        setMessage(`Link offerta: ${url}`);
+      }
+      if (request.status === 'da_inviare') markSent(request);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Creazione link non riuscita. Applica la migrazione Supabase.');
+    } finally {
+      setPortalBusy(null);
+    }
+  };
+
+  const importOffer = (offer: RfqOffer) => {
+    const contractorOffer = offerToContractorOffer(offer);
+    let updated = addOfferToProject(project, contractorOffer);
+    updated = {
+      ...updated,
+      rfqRequests: (updated.rfqRequests || []).map(request =>
+        request.id === offer.rfqId ? { ...request, status: 'risposta' as const } : request),
+    };
+    onUpdateProject(updated);
+    setMessage(`Offerta di "${offer.companyName}" aggiunta al confronto offerte.`);
+  };
 
   const save = () => {
     if (!canEdit || !form.companyName.trim()) return;
@@ -248,6 +292,17 @@ export const RfqPanel: React.FC<Props> = ({ project, canEdit, canExport, onUpdat
                       <button type="button" onClick={() => downloadRfqEml(project, request)} disabled={!canExport} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40" title="Scarica .eml">
                         <Download size={13} />
                       </button>
+                      {canEdit && SUPABASE_MODE && (
+                        <button
+                          type="button"
+                          onClick={() => createOfferLink(request)}
+                          disabled={portalBusy === request.id}
+                          className="rounded p-1 text-slate-400 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-40"
+                          title="Crea link per offerta online"
+                        >
+                          {portalBusy === request.id ? <RefreshCw size={13} className="animate-spin" /> : <Link2 size={13} />}
+                        </button>
+                      )}
                       {canEdit && (
                         <>
                           <button type="button" onClick={() => edit(request)} className="rounded p-1 text-slate-400 hover:bg-emerald-50 hover:text-emerald-700" title="Modifica">
@@ -274,9 +329,56 @@ export const RfqPanel: React.FC<Props> = ({ project, canEdit, canExport, onUpdat
           </table>
         </div>
 
+        {SUPABASE_MODE && (
+          <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-bold text-slate-800">Offerte ricevute dal portale</h4>
+                <p className="text-[10px] text-slate-400">Prezzi inseriti dalle ditte tramite link</p>
+              </div>
+              <button type="button" onClick={() => void refreshOffers()} className="btn btn-ghost h-8" title="Aggiorna offerte">
+                <RefreshCw size={13} /> Aggiorna
+              </button>
+            </div>
+            {offers.length === 0 ? (
+              <p className="py-2 text-center text-[11px] text-slate-400">Nessuna offerta ricevuta.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {offers.map(offer => {
+                  const already = (project.offers || []).some(item =>
+                    item.companyName.trim().toLowerCase() === offer.companyName.trim().toLowerCase()
+                    && Math.abs(item.date - offer.submittedAt) < 60000);
+                  return (
+                    <div key={offer.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2">
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-slate-700">{offer.companyName}</div>
+                        <div className="text-[10px] text-slate-400">{new Date(offer.submittedAt).toLocaleString('it-IT')}</div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-emerald-700">{currency(offer.total)}</span>
+                        <button
+                          type="button"
+                          onClick={() => importOffer(offer)}
+                          disabled={already || !canEdit}
+                          className="btn btn-neutral h-8 disabled:opacity-50"
+                          title={already ? 'Offerta già importata' : 'Aggiungi al confronto offerte'}
+                        >
+                          {already ? <CheckCircle2 size={13} /> : <Copy size={13} />}
+                          {already ? 'Importata' : 'Importa'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         <p className="flex items-start gap-1.5 text-[11px] text-slate-400">
           <AlertTriangle size={13} className="mt-0.5 shrink-0" />
           Il pulsante email apre il client predefinito (Outlook, Thunderbird, PEC). Il file .eml può essere importato nei client che lo supportano.
+          Il link offerta consente alla ditta di inserire i prezzi online senza account.
         </p>
       </div>
     </div>

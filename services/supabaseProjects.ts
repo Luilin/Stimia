@@ -25,6 +25,7 @@ import {
 import type { DbMemberPermissions } from './syncUtils';
 import { flushVersionQueue, saveProjectVersion } from './projectVersions';
 import { clearSyncConflict, markSyncCompleted, recordSyncConflict } from './syncStatus';
+import { reportError } from './errorReporting';
 
 /**
  * Archivio progetti su Supabase (Postgres).
@@ -634,6 +635,7 @@ export async function flushSyncQueue(): Promise<void> {
         // Errore non recuperabile (permessi o progetto rimosso/condivisione
         // revocata): non ha senso riprovare a ogni avvio.
         console.warn('Sincronizzazione annullata:', entry.projectId, message);
+        reportError(error, `sync.permanent:${entry.projectId}`);
         await idbDelete(STORE_SYNC_QUEUE, entry.projectId);
         continue;
       }
@@ -648,6 +650,7 @@ export async function flushSyncQueue(): Promise<void> {
       if (attempts >= MAX_SYNC_ATTEMPTS) {
         // Una singola voce "avvelenata" non deve bloccare gli altri progetti.
         console.warn('Sincronizzazione abbandonata dopo troppi tentativi:', entry.projectId, message);
+        reportError(error, `sync.abandoned:${entry.projectId}`);
         await idbDelete(STORE_SYNC_QUEUE, entry.projectId);
         continue;
       }
